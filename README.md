@@ -1,5 +1,15 @@
 # dsh-proxy-pro
 
+## 3.0.0 · DSH 0.3
+
+适用于 DSH `>=0.3.0-rc.2 <0.4.0-0`。DSH 0.2 用户请继续使用 `@yanglaofish/dsh-proxy-pro@2`。
+
+- 修复 [#4](https://github.com/yanglaofish/dsh-proxy-pro/issues/4) 中的面板 403。DSH 先校验来源和凭据，插件只允许有效的所有者身份管理代理。
+- 设置页根据宿主返回的状态显示代理是否生效。应用策略失败后会重新尝试，恢复原地址也能重新安装策略。
+- 路由诊断按目标协议选择系统代理，沿用宿主的直连规则，同时探测两条通道。修复嵌套 407 漏报、5xx 误判及 GET 复测后未释放响应体的问题。
+
+## 功能
+
 一个 DeepSeek Harness（DSH）插件的**代理管理器**：把整个运行时（模型请求、web_search / web_fetch、spawned 工具）统一路由到 **Windows 系统代理**或**自定义地址**，并提供随时可见、一键切换、可诊断的体验。
 
 区别于原 dsh-plugin-proxy 的核心差异：
@@ -27,14 +37,13 @@
 **方式 A：npm 安装（推荐）**
 
 ```sh
-dsh plugin --profile web add @yanglaofish/dsh-proxy-pro
-dsh plugin --profile test add @yanglaofish/dsh-proxy-pro
+dsh plugin --profile web add @yanglaofish/dsh-proxy-pro@3
 ```
 
 **方式 B：GitHub 源安装**
 
 ```sh
-dsh plugin --profile web add github:yanglaofish/dsh-proxy-pro
+dsh plugin --profile web add github:yanglaofish/dsh-proxy-pro#dsh3.x
 ```
 
 安装完成后直接启动：
@@ -53,7 +62,7 @@ dsh web
 - **代理地址来源**：仅「系统代理（Windows）」与「自定义地址」两个选项。「不使用代理」模式已从界面与 `proxy_config` 工具移除（scheme 保留 `none` 仅解析旧配置残留）。
 - **自定义地址**：`http://host:port` 或裸 `host:port`。
 - **直连名单（NO_PROXY）**：编辑框下方显示**当前生效名单**；`system` 模式自动并入 Windows 系统 ProxyOverride（标注「含并入」），`custom` 模式只保留你自己的名单（不并入系统白名单）。
-- **路由诊断**：输入 URL，勾选「使用代理」= 强制走代理探测 / 不勾 = 强制直连探测；对比两次结果即可判断该域名该不该加进直连名单。
+- **路由诊断**：输入 HTTP 或 HTTPS 地址，点击「测试路由」同时对比代理与直连结果。探测会主动尝试直连目标。
 
 **模型侧** —— 系统提示实时标注代理状态；四个工具：
 
@@ -136,7 +145,7 @@ dsh-proxy-pro
 
 - **幂等 sync（LESSONS §17）**：effKey 含 active / url / http / https / noProxy / reason——https 单边变化也会触发重装，`HTTPS_PROXY` 真正切换；读型 API 与轮询永不触发无条件重装（旧版"每次拉都重装"是桌面卡顿根因）。
 - **卸载不卡**：disposer 的 `agent.close()` 排空 keep-alive 可能阻塞数秒，卸除改为 fire-and-forget，让连接池后台排空。
-- **浏览器信任围栏**：面板 API 与 dsh 官方 `/api` 一致的三重防线（loopback Host / sec-fetch-site / Origin），纯头判定、零额外依赖。
+- **面板访问控制**：路由声明 `auth: 'required'`。宿主检查 Host、Origin 和凭据，插件确认所有者身份仍然有效。
 - **工具 schema 前置校验**：`test/tool-schema.test.mjs` 用真实 dsh-tools 编译器在应用启动前编译全部工具 schema——boot-time 崩溃类问题不再出现（LESSONS §15）。
 - **依赖取舍**：undici 零直接依赖（避免实例错版）；peerDependencies 对齐运行时 `@deepseek-ai/*` 版本（解析由 DSH profile resolver 兜底到 app 副本）。
 
@@ -150,11 +159,10 @@ dsh-proxy-pro
 状态、系统提示和诊断提示会隐藏代理 URL 中的认证信息，连接参数及配置编辑框仍保留完整值。
 
 ```sh
-# 语法检查
-node --check lib/index.js lib/client.js lib/proxy-core.js
-
-# 运行 26+ 条单测（node --test，零运行时依赖）
+# 安装隔离的真实运行时，运行完整测试与双进程验证
+npm install --prefix .test-runtime --no-save @deepseek-ai/dsh@0.3.0-rc.4
 npm test
+node scripts/verify-desktop-runtime.mjs .test-runtime
 ```
 
 装有官方 Windows 桌面版时，可额外运行真实内核验证（替换为本机安装目录）：

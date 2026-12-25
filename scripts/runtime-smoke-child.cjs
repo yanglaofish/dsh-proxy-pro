@@ -24,14 +24,13 @@ const schemas = require('../lib/tool-schemas.js')
 const compiler = runtimeRequire('@deepseek-ai/dsh-tools')
 const { fetch: runtimeFetch } = runtimeRequire('undici')
 const { Context } = runtimeRequire('@deepseek-ai/cordis')
-const { HostConnectionService } = runtimeRequire('@deepseek-ai/dsh-client-connection')
+const { ConnectionAuthentication, HostConnectionService } = runtimeRequire('@deepseek-ai/dsh-client-connection')
 const admissionContext = new Context()
 admissionContext.provide('webServer', { host: '192.168.51.116', protocol: 'http:' })
-let authenticated = true
-// 凭据签名验证以固定值代替，准入逻辑使用真实宿主实现。
-const connection = new HostConnectionService(admissionContext, ['dsh.example.com:3003'], {
-  isAuthenticated: () => authenticated, authenticateApi: () => undefined,
-})
+const auth = new ConnectionAuthentication(admissionContext)
+const connection = new HostConnectionService(admissionContext, ['dsh.example.com:3003'])
+let identity = connection.browserPeer
+auth.register({ authenticate: () => identity })
 for (const schema of [schemas.PROXY_SET_PARAMETERS, schemas.PROXY_CONFIG_PARAMETERS, schemas.PROXY_TEST_PARAMETERS]) {
   compiler.parameterSchemaSpecToJsonSchema(schema)
 }
@@ -39,7 +38,7 @@ for (const schema of [schemas.PROXY_STATUS_SCHEMA, schemas.PROXY_TEST_SCHEMA]) {
   compiler.valueSchemaSpecToJsonSchema(schema)
 }
 const config = { enabled: true, mode: 'custom', customUrl: `http://${label}:smoke-password@127.0.0.1:${proxyPort}`,
-  noProxy: 'localhost,127.0.0.1,::1', systemPollMs: 0 }
+  noProxy: 'localhost,127.0.0.1,::1,bypass.invalid:443', systemPollMs: 0 }
 const tools = new Map(), effects = [], routes = []
 const webServer = { register(route) { routes.push(route); return () => {} } }
 const settings = { update: async (_id, patch) => { Object.assign(config, patch) } }
@@ -65,9 +64,16 @@ async function probe() {
 async function probePanel() {
   async function request(headers, expected) {
     let status
-    await routes[0].handler({ method: 'GET', url: '/dsh-proxy-pro/api/config', headers }, {
+    const route = routes[0]
+    assert.equal(route.auth, 'required')
+    const req = { method: 'GET', url: '/dsh-proxy-pro/api/config', headers }
+    const admission = admissionContext.bail(admissionContext.webServer, 'webserver/authorize', {
+      ...req, url: new URL(req.url, 'http://localhost'), transport: 'http',
+    }, route.auth)
+    if (admission.kind === 'deny') status = admission.status
+    else await route.handler(req, {
       writeHead(code) { status = code }, end() {},
-    })
+    }, admission.peer)
     assert.equal(status, expected, JSON.stringify(headers))
   }
   const remote = { host: 'dsh.example.com:3003', origin: 'https://dsh.example.com:3003' }
@@ -75,10 +81,12 @@ async function probePanel() {
   await request({ host: 'dsh.example.com:3004' }, 403)
   await request({ ...remote, 'sec-fetch-site': 'cross-site' }, 403)
   await request({ ...remote, origin: 'https://evil.example' }, 403)
-  authenticated = false
+  identity = connection.createPeer({ principal: { kind: 'guest' } })
+  await request(remote, 403)
+  await identity.dispose()
   await request(remote, 401)
   await request({ host: 'localhost:3080' }, 401)
-  authenticated = true
+  identity = connection.browserPeer
 }
 process.on('message', async (message) => {
   try {
@@ -105,6 +113,13 @@ process.on('message', async (message) => {
   // 不先查状态：首个真实请求就必须已经走代理。
   await probe()
   await probePanel()
+  // 旧版只比较域名后缀，漏掉了宿主自带的 loopback 范围和端口规则。
+  let diagnostic
+  await routes[0].handler({ method: 'GET', url: '/dsh-proxy-pro/api/route?useProxy=0&url=https%3A%2F%2Fbypass.invalid%2F' }, {
+    writeHead(code) { assert.equal(code, 200) }, end(text) { diagnostic = JSON.parse(text) },
+  }, identity)
+  assert.equal(diagnostic.route, 'DIRECT')
+  assert.equal(diagnostic.bypassed, true)
   const status = await tools.get('proxy_status').execute({})
   assert.ok(!JSON.stringify(status).includes('smoke-password'))
   process.send({ event: 'ready' })

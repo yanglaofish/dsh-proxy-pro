@@ -78,6 +78,36 @@ test('四个工具的实际返回值通过 DSH 严格输出校验', { skip: !mod
       assert.ok(validateJsonSchemaValue(schema, { ...value, directBadge: { tone: 'ok' } }).length > 0)
     })
   }
+  await t.test('系统分协议代理按目标选择，HTTPS 的认证提示指向正确的代理', async () => {
+    await execute('proxy_config', { mode: 'system' })
+    Object.assign(probes, { proxy: 407, direct: 200, calls: [] })
+    const https = await execute('proxy_test', { url: 'https://example.test/' })
+    await execute('proxy_test', { url: 'http://example.test/' })
+    assert.deepEqual(probes.calls.filter(c => c.channel === 'proxy').map(c => c.proxyUrl),
+      ['http://secure-proxy.example:8443', 'http://proxy.example:8080'])
+    assert.match(https.value.hint, /secure-proxy\.example:8443/)
+  })
+  await t.test('双通道同时发起，GET 复测只读状态并释放响应体', async () => {
+    let directStarted = false, cancelled = false
+    Object.assign(probes, {
+      calls: [],
+      proxy: async (method) => {
+        if (method === 'GET') return { status: 200, body: { cancel: async () => { cancelled = true } } }
+        await new Promise(resolve => setImmediate(resolve))
+        return { status: directStarted ? 405 : 504 }
+      },
+      direct: () => { directStarted = true; return { status: 200 } },
+    })
+    const { value } = await execute('proxy_test', { url: 'https://example.test/' })
+    assert.equal(value.verdict, 'both-ok')
+    assert.equal(cancelled, true)
+  })
+  await t.test('非 HTTP(S) 地址不启动网络探测', async () => {
+    Object.assign(probes, { proxy: 200, direct: 200, calls: [] })
+    const { value } = await execute('proxy_test', { url: 'file:///tmp/test' })
+    assert.equal(value.route, 'invalid')
+    assert.equal(probes.calls.length, 0)
+  })
   await t.test('关闭代理仍返回双通道报告', async () => {
     await execute('proxy_set', { enabled: false })
     Object.assign(probes, { direct: 200, calls: [] })

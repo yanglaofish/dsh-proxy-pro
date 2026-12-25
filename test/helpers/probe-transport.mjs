@@ -6,11 +6,13 @@ export class Agent {
 }
 export class ProxyAgent extends Agent {
   channel = 'proxy'
+  constructor(proxyUrl) { super(); this.proxyUrl = proxyUrl }
 }
 export async function fetch(url, { method, dispatcher }) {
   const channel = dispatcher.channel
-  probes.calls.push({ channel, method, url: String(url) })
+  probes.calls.push({ channel, method, url: String(url), proxyUrl: dispatcher.proxyUrl })
   const result = probes[channel]
+  if (typeof result === 'function') return result(method)
   if (result instanceof Error) throw result
   return { status: result }
 }

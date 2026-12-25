@@ -2,13 +2,17 @@
 // 两个隔离进程共用本地测试代理；不访问真实内网，也不改写已安装的配置。
 import assert from 'node:assert/strict'
 import http from 'node:http'
+import { existsSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 
-const appDir = process.argv[2]
-if (!appDir) throw new Error('请提供 DeepSeek Harness 桌面程序所在目录')
+if (!process.argv[2]) throw new Error('请提供桌面程序目录，或安装了 DSH 的 npm 项目目录')
+const appDir = path.resolve(process.argv[2])
+const desktop = path.join(appDir, 'DeepSeek Harness.exe')
+const executable = existsSync(desktop) ? desktop : process.execPath
+const runtime = existsSync(desktop) ? path.join(appDir, 'resources', 'app.asar', 'dsh') : appDir
 const children = [], sockets = new Set(), events = []
 function authenticatedLabel(req) {
   const auth = req.headers['proxy-authorization'] ?? ''
@@ -76,8 +80,8 @@ try {
   const script = fileURLToPath(new URL('./runtime-smoke-child.cjs', import.meta.url))
   const ready = []
   for (const label of ['profile-a', 'profile-b']) {
-    const child = spawn(path.join(appDir, 'DeepSeek Harness.exe'), ['--expose-internals', script,
-      path.join(appDir, 'resources', 'app.asar', 'dsh'), String(proxy.address().port), String(direct.address().port), label],
+    const child = spawn(executable, ['--expose-internals', script,
+      runtime, String(proxy.address().port), String(direct.address().port), label],
     { env, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe', 'ipc'] })
     children.push(child)
     child.stderr.on('data', (chunk) => process.stderr.write(chunk))

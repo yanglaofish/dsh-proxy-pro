@@ -372,6 +372,22 @@ test('classifyProbeStatus: gateway and server errors are unusable, not "reachabl
   assert.match(timeout.why, /上游|超时/)
 })
 
+test('代理 HTTP 500 且直连重置时不能断言目标报错或排除代理故障', () => {
+  const proxy = classifyProbeStatus(500)
+  const dual = combineDualProbe(proxy, classifyTargetFailure({ code: 'ECONNRESET' }))
+  assert.equal(dual.verdict, 'both-bad')
+  assert.match(dual.why, /500/)
+  assert.match(dual.fix, /代理.*日志/)
+  assert.doesNotMatch([proxy.short, proxy.why, proxy.fix, dual.fix].join(' '), /目标服务端错误|路由没问题|与代理开关无关/)
+})
+
+test('识别 undici fetch 外层异常中代理返回的 407', () => {
+  const result = classifyTargetFailure(new Error('fetch failed', {
+    cause: new Error('Proxy response (407) !== 200 when HTTP Tunneling'),
+  }))
+  assert.equal(result.kind, 'auth')
+})
+
 test('classifyProbeStatus: 407 is unusable and names the proxy auth wall', () => {
   const v = classifyProbeStatus(407)
   assert.equal(v.ok, false)
@@ -456,7 +472,8 @@ test('combineDualProbe: both legs fail with connection errors → both-bad, both
   assert.equal(c.verdict, 'both-bad')
   assert.equal(c.proxyBadge.tone, 'bad')
   assert.equal(c.directBadge.tone, 'bad')
-  assert.match(c.fix, /与代理开关无关/)
+  assert.match(c.fix, /网络/)
+  assert.doesNotMatch(c.fix, /与代理开关无关/)
 })
 
 test('combineDualProbe: proxy 504 + direct timeout → both-bad 但代理徽章 warn(链路通·网关报错), 不是 red 链路不通', () => {

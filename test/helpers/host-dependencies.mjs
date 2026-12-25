@@ -7,11 +7,16 @@ export const transport = { installs: [], disposals: 0 }
 export function resetTransport() {
   transport.installs = []
   transport.disposals = 0
+  transport.failNext = false
 }
 export async function installProxyFromEnvironment(env) {
   transport.installs.push(Object.fromEntries(
     ['HTTP_PROXY', 'HTTPS_PROXY', 'NO_PROXY'].map((key) => [key, env.get(key)?.value])
   ))
+  if (transport.failNext) {
+    transport.failNext = false
+    throw Error('test transport unavailable')
+  }
   return async () => { transport.disposals++ }
 }
 export function proxyRouteFor() { return { proxied: false } }

@@ -27,7 +27,7 @@ const clientSource = readFileSync(path.join(root, 'lib', 'client.js'), 'utf8')
  *  Versioning convention (user decision, 2026-10-08): the plugin's MAJOR
  *  tracks the dsh generation — 1.x serves dsh 0.1.x, 2.x serves dsh 0.2.x —
  *  and the peer ranges claim exactly the generation the code was verified on. */
-const SUPPORTED_RUNTIMES = ['0.2.0-rc.2']
+const SUPPORTED_RUNTIMES = ['0.3.0-rc.2', '0.3.0-rc.4', '0.3.0-rc.5', '0.3.0']
 
 function parse(version) {
   const [core, pre = ''] = String(version).trim().split('-')
@@ -90,6 +90,9 @@ test('every @deepseek-ai/dsh* peer range covers the supported runtime generation
   const dshPeers = Object.entries(peers).filter(([name]) => name === '@deepseek-ai/dsh' || name.startsWith('@deepseek-ai/dsh-'))
   assert.ok(dshPeers.length > 0, 'the manifest must declare its dsh peer requirements')
   for (const [name, range] of dshPeers) {
+    for (const other of ['0.2.1-rc.3', '0.3.0-rc.1', '0.4.0-alpha.1', '0.4.0']) {
+      assert.equal(satisfies(other, range), false, `${name} must exclude ${other}`)
+    }
     for (const runtime of SUPPORTED_RUNTIMES) {
       assert.ok(
         satisfies(runtime, range),
@@ -115,7 +118,7 @@ test('the browser half no longer requires the removed settingsScope service', ()
   assert.ok(!/ctx\.settingsScope\.bind/.test(clientSource), 'client.js must not bind a settings scope')
 })
 
-test('客户端清单只注入 DSH 0.2 实际存在的界面模块', () => {
+test('客户端清单只注入 DSH 0.3 实际存在的界面模块', () => {
   assert.deepEqual(manifest.dsh.client.inject, [
     '@deepseek-ai/dsh-client-ui-slots',
     '@deepseek-ai/dsh-client-ui-settings',

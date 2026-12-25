@@ -34,11 +34,11 @@ function harness(t, overrides = {}, authority = '127.0.0.1:3080') {
     systemPrompt: { section: (section) => { sections.push(section) } },
   }
   t.after(async () => { for (const cleanup of effects.reverse()) await cleanup?.() })
-  async function request(method, path, headers = {}, body = {}) {
+  async function request(method, path, headers = {}, body = {}, peer) {
     const req = { method, url: `/dsh-proxy-pro/api${path}`, headers: { host: authority, ...headers },
       async *[Symbol.asyncIterator]() { yield Buffer.from(JSON.stringify(body)) } }
     const response = { status: 0, body: '', writeHead(code) { this.status = code }, end(text) { this.body = text } }
-    await routes[0].handler(req, response)
+    await routes[0].handler(req, response, peer)
     return response
   }
   return { config, tools, sections, writes, services, request, start: () => apply(ctx, config) }
@@ -51,6 +51,21 @@ test('启动即应用已开启的自定义代理，连接参数保留认证和�
   assert.equal(transport.installs[0].HTTP_PROXY, h.config.customUrl)
   assert.equal(transport.installs[0].HTTPS_PROXY, h.config.customUrl)
   assert.ok(transport.installs[0].NO_PROXY.includes('*.intranet.example'))
+})
+
+test('代理策略安装失败时报告未生效，恢复原设置也要重新安装', async (t) => {
+  const h = harness(t)
+  await h.start()
+  const original = h.config.customUrl
+  transport.failNext = true
+  const result = await h.tools.get('proxy_config').execute({ customUrl: 'http://other.example:8080' })
+  assert.equal(result.active, false)
+  assert.equal(result.reason, 'install-failed')
+  assert.equal(result.url, '')
+  assert.doesNotMatch(h.sections[0].text(), /goes DIRECT|proxy switch is off/)
+  const restored = await h.tools.get('proxy_config').execute({ customUrl: original })
+  assert.equal(restored.active, true)
+  assert.equal(transport.installs.at(-1).HTTPS_PROXY, original)
 })
 
 test('关闭状态启动不改写传输，但状态提示已完成初始化', async (t) => {
@@ -112,6 +127,25 @@ test('双 profile 使用各自端口时都可访问，共用上游代理不放�
     assert.equal(other.status, 403)
     assert.equal(profile.config.customUrl, 'http://shared-proxy.example:8080')
   }
+})
+
+test('DSH 0.3 已认证的面板可以读取和修改配置，失效身份不能写入', async (t) => {
+  const h = harness(t, { enabled: false }, 'dsh.example.com:3003')
+  h.services.connection = {}
+  await h.start()
+  const controller = new AbortController()
+  const peer = { principal: { kind: 'owner' }, signal: controller.signal }
+  const guest = { principal: { kind: 'guest' }, signal: controller.signal }
+  assert.equal((await h.request('GET', '/config', {}, {}, guest)).status, 403)
+  assert.equal((await h.request('POST', '/config', {}, { noProxy: 'bad' }, guest)).status, 403)
+  assert.equal(h.writes.length, 0)
+  assert.equal((await h.request('GET', '/config', {}, {}, peer)).status, 200)
+  assert.equal((await h.request('POST', '/config', {}, { noProxy: 'new.internal' }, peer)).status, 200)
+  controller.abort()
+  assert.equal((await h.request('POST', '/config', {}, { noProxy: 'bad' }, peer)).status, 401)
+  assert.equal((await h.request('GET', '/config', {}, {}, {})).status, 403)
+  assert.equal((await h.request('GET', '/config', { peer: 'forged' })).status, 403)
+  assert.equal(h.config.noProxy, 'new.internal')
 })
 
 test('面板按请求读取宿主 connection，可信域名可访问且未认证不能改配置', async (t) => {
