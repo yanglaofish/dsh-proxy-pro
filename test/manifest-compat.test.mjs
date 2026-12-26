@@ -136,7 +136,7 @@ test('every settings-write field is declared volatile (dsh 0.2 refuses unmarked 
   // it the host answers `Plugin entry "…" has no volatile fields` and every
   // toggle bounces straight back (LESSONS §36).
   const hostSource = readFileSync(path.join(root, 'lib', 'index.js'), 'utf8')
-  const written = ['enabled', 'mode', 'customUrl', 'noProxy']
+  const written = ['enabled', 'mode', 'customUrl', 'noProxy', 'ruleSource', 'proxyRules']
   for (const field of written) {
     assert.ok(
       new RegExp(`${field}: volatile\\(`).test(hostSource),

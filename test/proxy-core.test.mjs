@@ -81,6 +81,8 @@ test('readProxyConfig yields the plain config the tools/client/API consume', () 
   const live = {
     enabled: volatileRef(true),
     mode: volatileRef('custom'),
+    ruleSource: volatileRef('custom'),
+    proxyRules: volatileRef('api.example.org'),
     customUrl: volatileRef('http://127.0.0.1:7890'),
     noProxy: volatileRef('a,b'),
     systemPollMs: 30000,
@@ -88,6 +90,8 @@ test('readProxyConfig yields the plain config the tools/client/API consume', () 
   assert.deepEqual(readProxyConfig(live), {
     enabled: true,
     mode: 'custom',
+    ruleSource: 'custom',
+    proxyRules: 'api.example.org',
     customUrl: 'http://127.0.0.1:7890',
     noProxy: 'a,b',
     systemPollMs: 30000,
@@ -103,7 +107,7 @@ test('readProxyConfig yields the plain config the tools/client/API consume', () 
 test('configPayload shapes the client panel payload and never leaks extra fields', () => {
   const payload = configPayload({ enabled: true, mode: 'custom', customUrl: 'http://127.0.0.1:7890', noProxy: 'a,b', systemPollMs: 5000, secret: 'nope' })
   assert.deepEqual(payload, {
-    config: { enabled: true, mode: 'custom', customUrl: 'http://127.0.0.1:7890', noProxy: 'a,b', systemPollMs: 5000 },
+    config: { enabled: true, mode: 'custom', ruleSource: 'system', proxyRules: '', customUrl: 'http://127.0.0.1:7890', noProxy: 'a,b', systemPollMs: 5000 },
     writable: true,
   })
   // Schema-validated booleans only: a truthy non-boolean must not switch the UI on.
@@ -111,7 +115,7 @@ test('configPayload shapes the client panel payload and never leaks extra fields
   // A composition that cannot persist must not offer enabled controls.
   assert.equal(configPayload({ enabled: true }, false).writable, false)
   assert.deepEqual(configPayload(undefined), {
-    config: { enabled: false, mode: 'none', customUrl: '', noProxy: '', systemPollMs: 0 },
+    config: { enabled: false, mode: 'none', ruleSource: 'system', proxyRules: '', customUrl: '', noProxy: '', systemPollMs: 0 },
     writable: true,
   })
 })
@@ -516,4 +520,12 @@ test('combineDualProbe: proxy OK + direct 404 → proxy-only, 直连徽章 warn(
   assert.equal(c.proxyBadge.tone, 'ok')
   assert.equal(c.directBadge.tone, 'warn')
   assert.match(c.directBadge.text, /链路通/)
+})
+
+test('HTTPS CONNECT 的 407 即使被 Request was cancelled 再包一层也保留认证提示', () => {
+  const result = classifyTargetFailure(new TypeError('fetch failed', {
+    cause: new Error('Request was cancelled.', { cause: new Error('Proxy response (407) !== 200 when HTTP Tunneling') }),
+  }))
+  assert.equal(result.status, 407)
+  assert.equal(result.kind, 'auth')
 })

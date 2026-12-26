@@ -61,6 +61,33 @@ async function probe() {
     .catch((error) => { throw new Error(`${label} 直连请求失败：${error.message}`) })
   assert.equal(await direct.text(), 'direct')
 }
+async function probeRules() {
+  const dns = require('node:dns')
+  const lookup = dns.lookup
+  // Give an unlisted hostname a local origin without triggering loopback
+  // bypass. The proxy-only host must never reach local DNS.
+  dns.lookup = (host, ...args) => lookup(host === 'direct-smoke.invalid' ? '127.0.0.1' : host, ...args)
+  try {
+    const result = await tools.get('proxy_config').execute({
+      mode: 'rules', ruleSource: 'custom', proxyRules: 'proxy-smoke.invalid',
+    })
+    assert.equal(result.mode, 'rules')
+    assert.equal(result.active, true)
+    assert.equal(new URL(process.env.HTTPS_PROXY).hostname, '127.0.0.1')
+    assert.ok(!process.env.HTTPS_PROXY.includes('smoke-password'))
+    assert.ok(!JSON.stringify(result).includes(new URL(process.env.HTTPS_PROXY).password))
+    const { proxyEnvironmentForChild } = runtimeRequire('@deepseek-ai/dsh-http-proxy')
+    assert.equal(proxyEnvironmentForChild().HTTPS_PROXY, process.env.HTTPS_PROXY)
+    await Promise.all([probe(), ...[fetch, runtimeFetch].map(async request => {
+      const response = await request(`http://direct-smoke.invalid:${directPort}/path`, { signal: AbortSignal.timeout(5000) })
+      assert.equal(await response.text(), 'direct')
+    })])
+    await tools.get('proxy_config').execute({ mode: 'custom' })
+    assert.equal(process.env.HTTP_PROXY, config.customUrl)
+  } finally {
+    dns.lookup = lookup
+  }
+}
 async function probePanel() {
   async function request(headers, expected) {
     let status
@@ -113,6 +140,7 @@ process.on('message', async (message) => {
   // 不先查状态：首个真实请求就必须已经走代理。
   await probe()
   await probePanel()
+  await probeRules()
   // 旧版只比较域名后缀，漏掉了宿主自带的 loopback 范围和端口规则。
   let diagnostic
   await routes[0].handler({ method: 'GET', url: '/dsh-proxy-pro/api/route?useProxy=0&url=https%3A%2F%2Fbypass.invalid%2F' }, {

@@ -80,7 +80,7 @@ test('写入失败时恢复已确认状态并允许重试，不丢弃后续写�
   assert.equal(store.getSnapshot().value.enabled, true)
 })
 
-test('模式和输入框只修改草稿，切换即时可见，点击应用才提交且保留提交期间的编辑', async () => {
+async function panelHarness() {
   let panel, cursor
   const cells = []
   const react = {
@@ -110,6 +110,11 @@ test('模式和输入框只修改草稿，切换即时可见，点击应用才�
   const address = () => get(n => n.props?.id === 'dsxprx-url')
   const apply = () => get(n => n.children?.includes('应用配置'))
   const select = value => get(n => n.props?.type === 'radio' && n.props.value === value).onChange()
+  return { store, requests, get, address, apply, select }
+}
+
+test('模式和输入框只修改草稿，切换即时可见，点击应用才提交且保留提交期间的编辑', async () => {
+  const { get, address, apply, select, requests } = await panelHarness()
   select('custom')
   assert.equal(apply().disabled, true)
   address().onChange({ target: { value: 'localhost:8888' } })
@@ -130,4 +135,36 @@ test('模式和输入框只修改草稿，切换即时可见，点击应用才�
   assert.equal(address().value, 'localhost:9999')
   get(n => n.children?.includes('还原')).onClick()
   assert.equal(address().value, 'http://localhost:8888')
+})
+
+test('简单规则代理是独立的第三种模式，清单与上游保持草稿，应用时一起提交', async () => {
+  const { get, address, apply, select, requests } = await panelHarness()
+  const rules = () => get(n => n.props?.id === 'dsxprx-rules')
+  const source = () => get(n => n.props?.id === 'dsxprx-source')
+  assert.ok(get(n => n.props?.type === 'radio' && n.props.value === 'rules'))
+  select('rules')
+  assert.equal(source().value, 'system')
+  assert.equal(address(), undefined)
+  source().onChange({ target: { value: 'custom' } })
+  assert.equal(apply().disabled, true)
+  address().onChange({ target: { value: 'localhost:8181' } })
+  const list = 'api.example.com\n*.cdn.test'
+  rules().onChange({ target: { value: list } })
+  select('system')
+  assert.equal(rules(), undefined)
+  select('rules')
+  assert.equal(rules().value, list)
+  await tick()
+  assert.equal(requests.length, 0)
+  apply().onClick()
+  await tick()
+  const patch = { mode: 'rules', ruleSource: 'custom', proxyRules: list, noProxy: '', customUrl: 'localhost:8181' }
+  assert.deepEqual(requests[0].body, patch)
+  requests.shift().send(reply({ ...initial, ...patch }))
+  await tick()
+  assert.equal(apply().disabled, true)
+  rules().onChange({ target: { value: '' } })
+  assert.equal(apply().disabled, false)
+  get(n => n.children?.includes('还原')).onClick()
+  assert.equal(rules().value, list)
 })

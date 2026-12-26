@@ -151,4 +151,31 @@ test('四个工具的实际返回值通过 DSH 严格输出校验', { skip: !mod
     assert.equal(value.route, 'invalid')
     assert.equal(value.verdict, 'both-bad')
   })
+  await t.test('规则诊断遵循清单，仅探测选中线路，显示命中规则和直连原因', async () => {
+    const settings = { enabled: true, mode: 'rules', ruleSource: 'custom', proxyRules: '*.cdn.test', noProxy: 'skip.cdn.test' }
+    await execute('proxy_config', settings)
+    for (const [host, route, rule, bypassed] of [
+      ['images.cdn.test', 'PROXIED http://proxy.example:8080', '*.cdn.test', false],
+      ['cdn.test', 'DIRECT', '', false], ['skip.cdn.test', 'DIRECT', '', true],
+    ]) {
+      Object.assign(probes, { proxy: 200, direct: 200, policy: 200, calls: [] })
+      const { value } = await execute('proxy_test', { url: 'https://' + host + '/check' })
+      assert.equal(value.route, route)
+      assert.equal(value.rule, rule)
+      assert.equal(value.bypassed, bypassed)
+      assert.equal(value.probe.status, 200)
+      assert.deepEqual(probes.calls.map(call => call.channel), [rule ? 'proxy' : 'direct'])
+    }
+    Object.assign(probes, { direct: failure('ENOTFOUND'), policy: 502, calls: [] })
+    const unknown = await execute('proxy_test', { url: 'http://outside.invalid/' })
+    assert.match(unknown.value.probe.short, /DNS/)
+    assert.equal(probes.calls.length, 1)
+    const switched = await execute('proxy_config', { ruleSource: 'system' })
+    assert.equal(switched.value.source, 'system')
+    assert.equal(switched.value.proxyRules, '*.cdn.test')
+    probes.calls = []
+    const invalid = await execute('proxy_test', { url: 'not a URL' })
+    assert.equal(invalid.value.route, 'invalid')
+    assert.equal(probes.calls.length, 0)
+  })
 })

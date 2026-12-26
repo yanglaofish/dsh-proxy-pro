@@ -1,5 +1,6 @@
 // 仅替换网络传输，供真实插件执行诊断；不访问用户代理或公网。
 export const probes = { proxy: 200, direct: 200, calls: [] }
+export const getGlobalDispatcher = () => ({ channel: 'policy' })
 export class Agent {
   channel = 'direct'
   async close() {}
