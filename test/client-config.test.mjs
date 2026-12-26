@@ -1,0 +1,133 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import vm from 'node:vm'
+
+const source = readFileSync(new URL('../lib/client.js', import.meta.url), 'utf8')
+  .replace('exports.apply = apply;', 'exports.apply = apply; exports.store = createProxyStore; exports.panel = ProxyManagerPanel;')
+const initial = { enabled: false, mode: 'system', customUrl: '', noProxy: '' }
+const reply = config => ({ ok: true, writable: true, config })
+const tick = () => new Promise(resolve => setImmediate(resolve))
+
+async function harness() {
+  let store
+  const requests = []
+  const fetch = (url, options) => new Promise(resolve => requests.push({
+    url, body: options?.body && JSON.parse(options.body),
+    send: data => resolve({ json: async () => data }),
+  }))
+  vm.runInNewContext(source, { console, fetch, window: { __ModuleLoader__: { load(bundle) {
+    store = bundle.factory(() => ({})).store()
+  } } } })
+  const initialLoad = store.refresh()
+  requests.shift().send(reply(initial))
+  await initialLoad
+  return { store, requests }
+}
+
+test('后台写入时开关立即响应，串行写入，较早的结果不能覆盖最后一次点击', async () => {
+  const { store, requests } = await harness()
+  const on = store.setEnabled(true)
+  assert.equal(store.getSnapshot().requested, true)
+  assert.equal(store.getSnapshot().value.enabled, false)
+  const off = store.setEnabled(false)
+  assert.equal(store.getSnapshot().requested, false)
+  assert.equal(store.getSnapshot().writable, true)
+  await tick()
+  assert.equal(requests.length, 1)
+  assert.deepEqual(requests[0].body, { enabled: true })
+  requests.shift().send(reply({ ...initial, enabled: true }))
+  await on
+  await tick()
+  assert.equal(store.getSnapshot().requested, false)
+  assert.deepEqual(requests[0].body, { enabled: false })
+  requests.shift().send(reply(initial))
+  await off
+  assert.equal(store.getSnapshot().saving, false)
+  assert.equal(store.getSnapshot().value.enabled, false)
+})
+
+test('模式、地址及直连名单只需一次提交，迟到的旧 GET 不回滚已保存内容', async () => {
+  const { store, requests } = await harness()
+  const old = store.refresh()
+  const patch = { mode: 'custom', customUrl: 'http://example.test:8080', noProxy: 'localhost' }
+  const applying = store.update(patch)
+  await tick()
+  assert.equal(requests.length, 2)
+  assert.deepEqual(requests[1].body, patch)
+  requests[1].send({ ...reply({ ...initial, ...patch }), status: { active: false, mode: 'custom' } })
+  await applying
+  requests[0].send(reply(initial))
+  await old
+  assert.equal(store.getSnapshot().value.mode, 'custom')
+  assert.equal(store.getSnapshot().applied.mode, 'custom')
+})
+
+test('写入失败时恢复已确认状态并允许重试，不丢弃后续写入', async () => {
+  const { store, requests } = await harness()
+  const write = store.setEnabled(true)
+  await tick()
+  requests.shift().send({ ok: false, error: '保存失败' })
+  await assert.rejects(write, /保存失败/)
+  assert.equal(store.getSnapshot().requested, undefined)
+  assert.equal(store.getSnapshot().value.enabled, false)
+  assert.equal(store.getSnapshot().error, '保存失败')
+  const retry = store.setEnabled(true)
+  await tick()
+  requests.shift().send(reply({ ...initial, enabled: true }))
+  await retry
+  assert.equal(store.getSnapshot().error, '')
+  assert.equal(store.getSnapshot().value.enabled, true)
+})
+
+test('模式和输入框只修改草稿，切换即时可见，点击应用才提交且保留提交期间的编辑', async () => {
+  let panel, cursor
+  const cells = []
+  const react = {
+    createElement(type, props, ...children) { return { type, props, children } },
+    useCallback: callback => callback,
+    useEffect() {},
+    useSyncExternalStore: (_, getSnapshot) => getSnapshot(),
+    useState(value) {
+      const index = cursor++
+      if (!(index in cells)) cells[index] = value
+      return [cells[index], next => { cells[index] = typeof next === 'function' ? next(cells[index]) : next }]
+    },
+  }
+  vm.runInNewContext(source, { console, URL, window: { __ModuleLoader__: { load(bundle) {
+    panel = bundle.factory(() => react).panel
+  } } } })
+  const { store, requests } = await harness()
+  function get(match) {
+    cursor = 0
+    const find = node => {
+      if (!node || typeof node !== 'object') return
+      if (Array.isArray(node)) return node.map(find).find(Boolean)
+      return match(node) ? node.props : find(node.children)
+    }
+    return find(panel({ store }))
+  }
+  const address = () => get(n => n.props?.id === 'dsxprx-url')
+  const apply = () => get(n => n.children?.includes('应用配置'))
+  const select = value => get(n => n.props?.type === 'radio' && n.props.value === value).onChange()
+  select('custom')
+  assert.equal(apply().disabled, true)
+  address().onChange({ target: { value: 'localhost:8888' } })
+  address().onBlur?.()
+  select('system')
+  assert.equal(address(), undefined)
+  select('custom')
+  assert.equal(address().value, 'localhost:8888')
+  await tick()
+  assert.equal(requests.length, 0)
+  apply().onClick()
+  await tick()
+  assert.deepEqual(requests[0].body, { mode: 'custom', customUrl: 'localhost:8888', noProxy: '' })
+  assert.equal(address().disabled, false)
+  address().onChange({ target: { value: 'localhost:9999' } })
+  requests.shift().send(reply({ ...initial, mode: 'custom', customUrl: 'http://localhost:8888' }))
+  await tick()
+  assert.equal(address().value, 'localhost:9999')
+  get(n => n.children?.includes('还原')).onClick()
+  assert.equal(address().value, 'http://localhost:8888')
+})

@@ -8,8 +8,10 @@ export function resetTransport() {
   transport.installs = []
   transport.disposals = 0
   transport.failNext = false
+  transport.beforeInstall = undefined
 }
 export async function installProxyFromEnvironment(env) {
+  await transport.beforeInstall?.()
   transport.installs.push(Object.fromEntries(
     ['HTTP_PROXY', 'HTTPS_PROXY', 'NO_PROXY'].map((key) => [key, env.get(key)?.value])
   ))

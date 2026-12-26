@@ -184,3 +184,26 @@ test('宿主拒绝或校验异常时，loopback 请求也不能绕过认证读�
   assert.equal((await h.request('POST', '/config', {}, { noProxy: 'unexpected' })).status, 403)
   assert.equal(h.writes.length, 0)
 })
+
+test('应用旧配置尚未完成时关闭代理，等待的请求必须收到最终策略', async t => {
+  const h = harness(t, { enabled: false })
+  await h.start()
+  let release, started
+  const waiting = new Promise(resolve => { started = resolve })
+  transport.beforeInstall = () => new Promise(resolve => {
+    transport.beforeInstall = undefined
+    release = resolve
+    started()
+  })
+  const enabling = h.request('POST', '/config', {}, { enabled: true })
+  await waiting
+  const stopping = h.request('POST', '/config', {}, { enabled: false })
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(h.config.enabled, false)
+  release()
+  const responses = await Promise.all([enabling, stopping])
+  const result = JSON.parse(responses[1].body)
+  assert.equal(result.config.enabled, false)
+  assert.equal(result.status.active, false)
+  assert.equal(transport.installs.at(-1).HTTPS_PROXY, undefined)
+})

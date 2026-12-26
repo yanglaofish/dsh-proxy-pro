@@ -25,9 +25,15 @@ dsh plugin --profile web add @yanglaofish/dsh-proxy-pro@2
 | 0.3.x | `@yanglaofish/dsh-proxy-pro@3` | `github:yanglaofish/dsh-proxy-pro#dsh3.x` |
 | 0.2.x | `@yanglaofish/dsh-proxy-pro@2` | `github:yanglaofish/dsh-proxy-pro#dsh2.x` |
 
-[插件 3.0.1](https://github.com/yanglaofish/dsh-proxy-pro/releases/tag/v3.0.1) 支持 DSH `>=0.3.0-rc.2 <0.4.0-0`。Windows 实测覆盖 Web 0.3.0-rc.2、rc.4、rc.5 和桌面内核 [0.3.0-rc.5](https://github.com/deepseek-ai/deepseek-harness/releases/tag/dsh-v0.3.0-rc.5)。在 DSH 0.2.2-rc.5 上实测，`@2` 安装的是 2.0.4。
+[插件 3.0.2](https://github.com/yanglaofish/dsh-proxy-pro/releases/tag/v3.0.2) 支持 DSH `>=0.3.0-rc.2 <0.4.0-0`。Windows 实测覆盖 Web 0.3.0-rc.2、rc.4、rc.5 和桌面内核 [0.3.0-rc.5](https://github.com/deepseek-ai/deepseek-harness/releases/tag/dsh-v0.3.0-rc.5)。在 DSH 0.2.2-rc.5 上实测，`@2` 安装的是 2.0.4。
 
 建议通过 npm 安装。使用本地 `link:` 时，路由诊断可能无法加载宿主的 undici。
+
+## 3.0.2 · 代理配置与响应速度
+
+- 切换“系统代理”和“自定义地址”会立即显示对应表单。地址和直连名单在本地编辑，点击“应用配置”一次提交。点击“还原”恢复已保存的配置。
+- 总开关和会话顶部开关仍可一键切换，使用已经应用的配置。等待宿主确认时可以继续编辑或再次切换。状态栏只在宿主确认后显示代理生效。
+- 保存失败会保留表单供重试。连续操作按顺序提交，后台应用期间收到新设置会再检查一次，确保最终策略一致。
 
 ## 3.0.1 · 路由诊断
 
@@ -70,9 +76,9 @@ dsh plugin --profile web add @yanglaofish/dsh-proxy-pro@2
 
 **设置 → 代理配置** ——
 
-- **状态行（置顶）**：生效地址 + 原因说明；右侧短小启用开关，切换立即生效。
+- **状态行（置顶）**：生效地址 + 原因说明；右侧开关立即响应，状态栏显示宿主确认的结果。
 - **代理地址来源**：仅「系统代理（Windows）」与「自定义地址」两个选项。「不使用代理」模式已从界面与 `proxy_config` 工具移除（scheme 保留 `none` 仅解析旧配置残留）。
-- **自定义地址**：`http://host:port` 或裸 `host:port`。
+- **自定义地址**支持 `http://host:port`、`https://host:port` 和 `host:port`。确认后点“应用配置”。
 - **直连名单（NO_PROXY）**：编辑框下方显示**当前生效名单**；`system` 模式自动并入 Windows 系统 ProxyOverride（标注「含并入」），`custom` 模式只保留你自己的名单（不并入系统白名单）。
 - **路由诊断**：输入 HTTP 或 HTTPS 地址，点击「测试路由」同时对比代理与直连结果。探测会主动尝试直连目标。
 
