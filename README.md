@@ -25,7 +25,7 @@ dsh plugin --profile web add @yanglaofish/dsh-proxy-pro@2
 | 0.3.x | `@yanglaofish/dsh-proxy-pro@3` | `github:yanglaofish/dsh-proxy-pro#dsh3.x` |
 | 0.2.x | `@yanglaofish/dsh-proxy-pro@2` | `github:yanglaofish/dsh-proxy-pro#dsh2.x` |
 
-[插件 3.0.1](https://github.com/yanglaofish/dsh-proxy-pro/releases/tag/v3.0.1) 支持 DSH `>=0.3.0-rc.2 <0.4.0-0`。Windows 实测覆盖 Web 0.3.0-rc.2、rc.4、rc.5 和桌面内核 [0.3.0-rc.5](https://github.com/deepseek-ai/deepseek-harness/releases/tag/dsh-v0.3.0-rc.5)。在 DSH 0.2.2-rc.5 上实测，`@2` 安装的是 2.0.4。
+[插件 3.0.2](https://github.com/yanglaofish/dsh-proxy-pro/releases/tag/v3.0.2) 支持 DSH `>=0.3.0-rc.2 <0.4.0-0`。Windows 实测覆盖 Web 0.3.0-rc.2、rc.4、rc.5 和桌面内核 [0.3.0-rc.5](https://github.com/deepseek-ai/deepseek-harness/releases/tag/dsh-v0.3.0-rc.5)。在 DSH 0.2.2-rc.5 上实测，`@2` 安装的是 2.0.4。
 
 本页位于旧版 `master` 分支。完整说明请看 [DSH 0.3 分支](https://github.com/yanglaofish/dsh-proxy-pro/tree/dsh3.x)或 [DSH 0.2 分支](https://github.com/yanglaofish/dsh-proxy-pro/tree/dsh2.x)。
 
