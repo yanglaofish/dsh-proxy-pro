@@ -1,6 +1,6 @@
 {
   "name": "@yanglaofish/dsh-proxy-pro",
-  "version": "3.1.0-beta.1",
+  "version": "3.1.0",
   "description": "DSH proxy manager with Windows system, custom and simple rules modes. Proxy only selected hosts or use a bypass list, diagnose URL routes and switch from the conversation header.",
   "type": "module",
   "main": "./lib/index.js",

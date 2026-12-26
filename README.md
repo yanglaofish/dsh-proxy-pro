@@ -25,13 +25,13 @@ dsh plugin --profile web add @yanglaofish/dsh-proxy-pro@2
 | 0.3.x | `@yanglaofish/dsh-proxy-pro@3` | `github:yanglaofish/dsh-proxy-pro#dsh3.x` |
 | 0.2.x | `@yanglaofish/dsh-proxy-pro@2` | `github:yanglaofish/dsh-proxy-pro#dsh2.x` |
 
-[插件 3.0.2](https://github.com/yanglaofish/dsh-proxy-pro/releases/tag/v3.0.2) 支持 DSH `>=0.3.0-rc.2 <0.4.0-0`。Windows 实测覆盖 Web 0.3.0-rc.2、rc.4、rc.5 和桌面内核 [0.3.0-rc.5](https://github.com/deepseek-ai/deepseek-harness/releases/tag/dsh-v0.3.0-rc.5)。在 DSH 0.2.2-rc.5 上实测，`@2` 安装的是 2.0.4。
+[插件 3.1.0](https://github.com/yanglaofish/dsh-proxy-pro/releases/tag/v3.1.0) 支持 DSH `>=0.3.0-rc.2 <0.4.0-0`。Windows 实测覆盖 Web 0.3.0-rc.2、rc.4、rc.5 和桌面内核 [0.3.0-rc.5](https://github.com/deepseek-ai/deepseek-harness/releases/tag/dsh-v0.3.0-rc.5)。在 DSH 0.2.2-rc.5 上实测，`@2` 安装的是 2.0.4。
 
 建议通过 npm 安装。使用本地 `link:` 时，路由诊断可能无法加载宿主的 undici。
 
-## 3.1.0-beta.1 · 简单规则代理
+## 3.1.0 · 简单规则代理
 
-此功能对应 [#3 的代理清单需求](https://github.com/yanglaofish/dsh-proxy-pro/issues/3)，供 DSH 0.3.0-rc.2 起的 0.3 用户试用。上面的 `@3` 安装命令仍指向稳定版本。已有配置继续沿用原模式。
+新增[代理清单模式（#3）](https://github.com/yanglaofish/dsh-proxy-pro/issues/3)。只有命中清单的地址走代理，其他地址默认直连。升级后原有配置继续沿用原模式。
 
 1. 在「设置 → 代理配置」选择第三项「简单规则代理」。
 2. 选择 Windows 系统代理或填写自定义 HTTP(S) 代理地址。
