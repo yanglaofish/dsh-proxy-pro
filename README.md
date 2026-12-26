@@ -1,5 +1,7 @@
 # dsh-proxy-pro
 
+**[DSH 0.3.0-rc.5](https://github.com/deepseek-ai/deepseek-harness/releases/tag/dsh-v0.3.0-rc.5) 请使用 [代理管理器 3.0.1](https://github.com/yanglaofish/dsh-proxy-pro/releases/tag/v3.0.1)。** DSH 0.3 对应插件 3.x，`rc.5` 表示第 5 个候选版。[查看安装方式](#安装)
+
 ## 3.0.1 · 路由诊断
 
 - 修复 [#4 评论](https://github.com/yanglaofish/dsh-proxy-pro/issues/4#issuecomment-8066621912) 中提到的诊断误报。若 HEAD 返回 500，插件会在同一通道用 GET 复测一次。面板和 `proxy_test` 会显示两次结果，持续返回 500 时建议核对上游和代理日志。
@@ -37,25 +39,29 @@
 
 ## 安装
 
-两种方式任选其一（npm 包已发布，拉取即用、免构建授权）：
+用 `dsh --version` 或桌面版的“关于”查看 DSH 版本。
 
-**方式 A：npm 安装（推荐）**
+| DSH 内核 | 插件版本 | 验证范围与说明 |
+| --- | --- | --- |
+| `>=0.3.0-rc.2 <0.4.0-0` | **3.0.1** | Windows Web 实测 0.3.0-rc.2、rc.4、rc.5，桌面内核实测 0.3.0-rc.5 |
+| 0.2 系列，从 0.2.0-rc.2 起 | 2.0.4 | [旧版维护分支](https://github.com/yanglaofish/dsh-proxy-pro/tree/dsh2.x) |
+
+DSH 0.3.0-rc.5 桌面版请在插件管理中添加 `@yanglaofish/dsh-proxy-pro@3.0.1`。Web 版可运行以下命令。
 
 ```sh
-dsh plugin --profile web add @yanglaofish/dsh-proxy-pro@3
+dsh plugin --profile web add @yanglaofish/dsh-proxy-pro@3.0.1
+dsh web
 ```
 
-**方式 B：GitHub 源安装**
+从 GitHub 安装时，请显式指定 0.3 对应的分支。
 
 ```sh
 dsh plugin --profile web add github:yanglaofish/dsh-proxy-pro#dsh3.x
 ```
 
-安装完成后直接启动：
+在 Windows 桌面内核上验证了代理开关、双进程隔离和请求鉴权。使用本地 `link:` 安装时，路由诊断可能无法加载宿主的 undici，建议使用 npm 包。
 
-```sh
-dsh web
-```
+插件 3.0.1 不支持 DSH 0.4 预览版。
 
 ## 使用
 
