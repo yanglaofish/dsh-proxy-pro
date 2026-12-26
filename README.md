@@ -1,5 +1,10 @@
 # dsh-proxy-pro
 
+## 3.0.1 · 路由诊断
+
+- 修复 [#4 评论](https://github.com/yanglaofish/dsh-proxy-pro/issues/4#issuecomment-8066621912) 中提到的诊断误报。若 HEAD 返回 500，插件会在同一通道用 GET 复测一次。面板和 `proxy_test` 会显示两次结果，持续返回 500 时建议核对上游和代理日志。
+- 识别 HTTP 转发和 CONNECT 隧道中的 407 认证错误。仅凭 407 无法判断代理使用的认证方式。
+
 ## 3.0.0 · DSH 0.3
 
 适用于 DSH `>=0.3.0-rc.2 <0.4.0-0`。DSH 0.2 用户请继续使用 `@yanglaofish/dsh-proxy-pro@2`。
@@ -68,7 +73,7 @@ dsh web
 
 - `proxy_status` — 查询当前状态：是否走代理、生效地址、NO_PROXY 名单、来源。
 - `proxy_set` — 一键开/关整个运行时（改配置持久化并立即生效）。
-- `proxy_test` — 单 URL 路由诊断：PROXIED / DIRECT 判定、NO_PROXY 命中、连通探测；HTTP 407 归类为 NTLM 认证失败并给出 keepalive 提示。
+- `proxy_test` 同时检测代理和直连，显示路由、NO_PROXY 命中情况及复测结果。HTTP 407 会给出代理认证提示。
 - `proxy_config` — 读/改配置：开关、模式（system / custom）、自定义地址、NO_PROXY；可只传任意子集。
 
 ## 配置（`settings.yaml` `proxy:` 段，零迁移）
@@ -127,7 +132,7 @@ dsh-proxy-pro
 | `resolveProxyState / composeNoProxy` | 由配置 +（system 模式）实时注册表事实推导生效代理；系统 ProxyOverride **仅在 system 模式**并入 NO_PROXY，custom 模式保留用户自己的名单 |
 | `makeSystemProxyReader` | 三次 `reg.exe` 查询（ProxyEnable / ProxyServer / ProxyOverride）解析为事实集 |
 | `sync / requestSync / effKey` | 幂等应用：写 env + dispatcher + 策略只发生在有效状态真正变化时；合并并发触发 |
-| `probeTarget / forceChannelProbe` | 按策略 / 强制代理 / 强制直连三通道探测；407 归类为 NTLM 认证失败并给出 keepalive 提示 |
+| `probeTarget / forceChannelProbe` | 支持按策略、强制代理和强制直连三种探测方式，识别 407 并提示检查代理凭据 |
 | `isTrustedPanelRequest` | 镜像 dsh 官方 `/api` 围栏：Host loopback（防 DNS rebinding）+ sec-fetch-site 同源 + Origin 校验 |
 | `useStatusOnce / useProxySnapshot` | client 侧：配置驱动显示 + 拉时现读；快照经 settingsScope 订阅 |
 

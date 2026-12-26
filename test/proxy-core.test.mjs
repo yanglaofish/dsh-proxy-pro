@@ -251,6 +251,8 @@ test('systemFactsEqual: http/https-only differences are unequal (drive re-sync +
 test('keepaliveHint only fires on 407/NTLM signals and uses the given proxy URL', () => {
   assert.ok(keepaliveHint('407 Proxy Authentication Required', 'http://127.0.0.1:7890').length > 0)
   assert.ok(keepaliveHint('ECONNREFUSED').length === 0)
+  assert.equal(keepaliveHint('invalid proxy URL http://proxy.example:407'), '')
+  assert.equal(keepaliveHint('connect timeout 4070ms'), '')
 })
 
 test('keepaliveHint prefers the caller-provided proxy over a neutral placeholder', () => {
@@ -343,11 +345,11 @@ test('classifyProbeStatus: 4xx is degraded with a cause and a fix', () => {
   assert.match(classifyProbeStatus(404).short, /404/)
 })
 
-test('headNeedsGetRetry: a HEAD 404 must be retried with GET (网关的 HEAD 陷阱)', () => {
-  for (const code of [404, 405, 501]) {
+test('只对可疑的 HEAD 应答复测一次 GET，认证、限流和网关超时不重试', () => {
+  for (const code of [404, 405, 500, 501]) {
     assert.equal(headNeedsGetRetry(code), true, `HEAD ${code} should retry with GET`)
   }
-  for (const code of [200, 204, 301, 401, 403, 407, 429, 500, 502, 503, 504]) {
+  for (const code of [200, 204, 301, 401, 403, 407, 429, 502, 503, 504]) {
     assert.equal(headNeedsGetRetry(code), false, `HEAD ${code} should not retry`)
   }
 })
@@ -381,11 +383,31 @@ test('代理 HTTP 500 且直连重置时不能断言目标报错或排除代理�
   assert.doesNotMatch([proxy.short, proxy.why, proxy.fix, dual.fix].join(' '), /目标服务端错误|路由没问题|与代理开关无关/)
 })
 
+test('直连可用而代理持续返回 500 时，不把服务响应误报为代理被拦', () => {
+  const result = combineDualProbe(classifyProbeStatus(500), classifyProbeStatus(200))
+  assert.equal(result.verdict, 'direct-only')
+  assert.match(result.why, /500/)
+  assert.doesNotMatch(result.short + result.why, /被拦|未能连接/)
+})
+
 test('识别 undici fetch 外层异常中代理返回的 407', () => {
   const result = classifyTargetFailure(new Error('fetch failed', {
     cause: new Error('Proxy response (407) !== 200 when HTTP Tunneling'),
   }))
   assert.equal(result.kind, 'auth')
+  assert.equal(result.status, 407)
+})
+
+test('undici 的 HTTP 代理认证错误即使带 UND_ERR_INVALID_ARG 也优先报告 407', () => {
+  const result = classifyTargetFailure(new Error('fetch failed', {
+    cause: Object.assign(new Error('Proxy Authentication Required (407)'), { code: 'UND_ERR_INVALID_ARG' }),
+  }))
+  assert.equal(result.kind, 'auth')
+  assert.equal(result.status, 407)
+  assert.match(result.short, /407/)
+  assert.doesNotMatch(result.short, /NTLM|dispatcher/)
+  assert.equal(classifyTargetFailure({ cause: { code: 'ECONNREFUSED', message: 'connect 127.0.0.1:407' } }).kind, 'unreachable')
+  assert.notEqual(classifyTargetFailure({ message: 'invalid proxy URL http://proxy.example:407' }).kind, 'auth')
 })
 
 test('classifyProbeStatus: 407 is unusable and names the proxy auth wall', () => {

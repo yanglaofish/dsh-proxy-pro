@@ -102,6 +102,36 @@ test('四个工具的实际返回值通过 DSH 严格输出校验', { skip: !mod
     assert.equal(value.verdict, 'both-ok')
     assert.equal(cancelled, true)
   })
+  await t.test('代理 HEAD 500 但 GET 成功，直连断开时正确推荐代理（#4）', async () => {
+    Object.assign(probes, {
+      calls: [], proxy: method => ({ status: method === 'HEAD' ? 500 : 200 }),
+      direct: failure('ECONNRESET'),
+    })
+    const { value } = await execute('proxy_test', { url: 'https://example.test/probe' })
+    assert.deepEqual(probes.calls.filter(c => c.channel === 'proxy').map(c => c.method), ['HEAD', 'GET'])
+    assert.equal(value.verdict, 'proxy-only')
+    assert.equal(value.proxy.status, 200)
+    assert.match(value.proxy.note, /HEAD.*500.*GET.*200/)
+    assert.match(tools.get('proxy_test').output.render({}, value)[0].text, /HEAD.*500.*GET.*200/)
+  })
+  await t.test('持续 500 保留网关异常，另一通道的 GET 失败保留两次探测信息', async () => {
+    Object.assign(probes, {
+      calls: [], proxy: 500, direct: method => {
+        if (method === 'GET') throw failure('ECONNRESET')
+        return { status: 500 }
+      },
+    })
+    const { value } = await execute('proxy_test', { url: 'https://example.test/probe' })
+    for (const channel of ['proxy', 'direct']) {
+      assert.deepEqual(probes.calls.filter(c => c.channel === channel).map(c => c.method), ['HEAD', 'GET'])
+    }
+    assert.equal(value.verdict, 'both-bad')
+    assert.equal(value.proxy.status, 500)
+    assert.match(value.proxy.note, /HEAD.*GET.*500/)
+    assert.match(value.direct.note, /HEAD.*500.*GET/)
+    assert.match(value.direct.short, /ECONNRESET/)
+    assert.match(value.fix, /代理.*日志/)
+  })
   await t.test('非 HTTP(S) 地址不启动网络探测', async () => {
     Object.assign(probes, { proxy: 200, direct: 200, calls: [] })
     const { value } = await execute('proxy_test', { url: 'file:///tmp/test' })
