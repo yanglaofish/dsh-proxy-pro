@@ -45,7 +45,8 @@
     "@deepseek-ai/dsh-settings": ">=0.3.0-rc.2 <0.4.0-0",
     "@deepseek-ai/dsh-system-prompt": ">=0.3.0-rc.2 <0.4.0-0",
     "@deepseek-ai/dsh-tools": ">=0.3.0-rc.2 <0.4.0-0",
-    "@deepseek-ai/schemastery": "^3.18.0"
+    "@deepseek-ai/schemastery": "^3.18.0",
+    "undici": "^8.0.0"
   },
   "dsh": {
     "bundle": {

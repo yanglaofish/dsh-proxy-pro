@@ -27,7 +27,7 @@ dsh plugin --profile web add @yanglaofish/dsh-proxy-pro@2
 
 [插件 3.1.0](https://github.com/yanglaofish/dsh-proxy-pro/releases/tag/v3.1.0) 支持 DSH `>=0.3.0-rc.2 <0.4.0-0`。Windows 实测覆盖 Web 0.3.0-rc.2、rc.4、rc.5 和桌面内核 [0.3.0-rc.5](https://github.com/deepseek-ai/deepseek-harness/releases/tag/dsh-v0.3.0-rc.5)。在 DSH 0.2.2-rc.5 上实测，`@2` 安装的是 2.0.4。
 
-建议通过 npm 安装。使用本地 `link:` 时，路由诊断可能无法加载宿主的 undici。
+建议通过 npm 安装。使用本地 `link:` 时，请保留 `undici` 的 peer 依赖声明：DSH 只把 `peerDependencies` 里声明的包路由到宿主副本，缺少声明时路由诊断会报「undici 未能加载」。
 
 ## 3.1.0 · 简单规则代理
 
@@ -194,7 +194,7 @@ dsh-proxy-pro
 - **卸载不卡**：disposer 的 `agent.close()` 排空 keep-alive 可能阻塞数秒，卸除改为 fire-and-forget，让连接池后台排空。
 - **面板访问控制**：路由声明 `auth: 'required'`。宿主检查 Host、Origin 和凭据，插件确认所有者身份仍然有效。
 - **工具 schema 前置校验**：`test/tool-schema.test.mjs` 用真实 dsh-tools 编译器在应用启动前编译全部工具 schema——boot-time 崩溃类问题不再出现（LESSONS §15）。
-- **依赖取舍**：undici 零直接依赖（避免实例错版）；peerDependencies 对齐运行时 `@deepseek-ai/*` 版本（解析由 DSH profile resolver 兜底到 app 副本）。
+- **依赖取舍**：undici 零直接依赖（避免实例错版）；在 `peerDependencies` 声明 `undici`（`^8.0.0`，DSH 0.3.x 宿主经 `@deepseek-ai/dsh-http-proxy` 固定 `8.12.4`），让本地 `link:` 安装时路由诊断的 `import('undici')` 使用宿主副本，不另装一份。其余 peerDependencies 对齐运行时 `@deepseek-ai/*` 版本（解析由 DSH profile resolver 兜底到 app 副本）。
 
 ## 开发
 
