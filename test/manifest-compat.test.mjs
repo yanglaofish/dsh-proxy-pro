@@ -102,6 +102,14 @@ test('every @deepseek-ai/dsh* peer range covers the supported runtime generation
   }
 })
 
+test('undici is a peer dependency so DSH routes the host copy to linked plugins', () => {
+  const range = manifest.peerDependencies?.undici
+  assert.equal(typeof range, 'string', 'linked plugins only receive installation packages declared in peerDependencies')
+  // DSH 0.3.x pins the host undici to 8.12.4 via @deepseek-ai/dsh-http-proxy.
+  assert.ok(satisfies('8.12.4', range), `undici range "${range}" must cover the host copy DSH 0.3 ships`)
+  assert.equal(satisfies('7.30.3', range), false, 'undici 7.x in the profile is not the host copy')
+})
+
 test('the old caret-on-0.1 range really does exclude 0.2 — the trap is detected', () => {
   // Documents the exact failure: ^0.1.5-rc.2 never matches 0.2.0-rc.2.
   assert.equal(satisfies('0.2.0-rc.2', '^0.1.5-rc.2'), false)
