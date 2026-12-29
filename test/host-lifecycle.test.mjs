@@ -166,3 +166,22 @@ test('应用旧配置尚未完成时关闭代理，等待的请求必须收到�
   assert.equal(result.status.active, false)
   assert.equal(transport.installs.at(-1).HTTPS_PROXY, undefined)
 })
+
+test('DSH 0.4 两参数路由只接受通过 admit 的有效所有者', async (t) => {
+  const h = harness(t, { enabled: false })
+  await h.start()
+  const request = () => h.request('GET', '/config')
+  h.services.connection = { isTrustedRequest: () => true }
+  assert.equal((await request()).status, 403)
+  let result = { rejection: 401 }
+  h.services.connection.admit = () => result
+  assert.equal((await request()).status, 401)
+  const controller = new AbortController()
+  result = { peer: { principal: { kind: 'guest' }, signal: controller.signal } }
+  assert.equal((await request()).status, 403)
+  result.peer.principal.kind = 'owner'
+  assert.equal((await request()).status, 200)
+  controller.abort()
+  assert.equal((await request()).status, 403)
+
+})
