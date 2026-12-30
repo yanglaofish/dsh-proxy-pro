@@ -112,12 +112,13 @@ test('面板按请求读取宿主 connection，可信域名可访问且未认证
   await h.start()
   assert.equal((await h.request('GET', '/config')).status, 403)
   let calls = 0
-  h.services.connection = { requestRejection(req) {
+  h.services.connection = { admit(req) {
     calls++
     assert.equal(req.headers.host, 'dsh.example.com:3003')
-    if (req.headers['sec-fetch-site'] === 'cross-site') return 403
-    if (req.headers.origin && req.headers.origin !== 'https://dsh.example.com:3003') return 403
-    if (req.headers.cookie !== 'authenticated') return 401
+    if (req.headers['sec-fetch-site'] === 'cross-site') return { rejection: 403 }
+    if (req.headers.origin && req.headers.origin !== 'https://dsh.example.com:3003') return { rejection: 403 }
+    if (req.headers.cookie !== 'authenticated') return { rejection: 401 }
+    return { peer: { principal: { kind: 'owner' }, signal: new AbortController().signal } }
   } }
   const headers = { cookie: 'authenticated', origin: 'https://dsh.example.com:3003' }
   assert.equal((await h.request('GET', '/config', headers)).status, 200)
@@ -135,11 +136,11 @@ test('面板按请求读取宿主 connection，可信域名可访问且未认证
 test('宿主拒绝或校验异常时，loopback 请求也不能绕过认证读取配置', async (t) => {
   const h = harness(t, { enabled: false })
   await h.start()
-  h.services.connection = { requestRejection: () => 401 }
+  h.services.connection = { admit: () => ({ rejection: 401 }) }
   assert.equal((await h.request('GET', '/config')).status, 401)
   h.services.connection = {}
   assert.equal((await h.request('GET', '/config')).status, 403)
-  h.services.connection = { requestRejection() { throw Error('宿主校验不可用') } }
+  h.services.connection = { admit() { throw Error('宿主校验不可用') } }
   assert.equal((await h.request('POST', '/config', {}, { noProxy: 'unexpected' })).status, 403)
   assert.equal(h.writes.length, 0)
 })
@@ -165,4 +166,25 @@ test('应用旧配置尚未完成时关闭代理，等待的请求必须收到�
   assert.equal(result.config.enabled, false)
   assert.equal(result.status.active, false)
   assert.equal(transport.installs.at(-1).HTTPS_PROXY, undefined)
+})
+
+test('DSH 0.4 两参数路由只接受通过 admit 的有效所有者', async (t) => {
+  const h = harness(t, { enabled: false })
+  await h.start()
+  const request = () => h.request('GET', '/config')
+  delete h.services.connection
+  assert.equal((await request()).status, 403)
+  h.services.connection = { requestRejection: () => undefined, isTrustedRequest: () => true }
+  assert.equal((await request()).status, 403)
+  let result = { rejection: 401 }
+  h.services.connection.admit = () => result
+  assert.equal((await request()).status, 401)
+  const controller = new AbortController()
+  result = { peer: { principal: { kind: 'guest' }, signal: controller.signal } }
+  assert.equal((await request()).status, 403)
+  result.peer.principal.kind = 'owner'
+  assert.equal((await request()).status, 200)
+  controller.abort()
+  assert.equal((await request()).status, 403)
+
 })

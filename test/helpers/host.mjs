@@ -22,7 +22,12 @@ export function harness(t, overrides = {}, authority = '127.0.0.1:3080') {
   const tools = new Map(), sections = [], effects = [], routes = [], writes = []
   const settings = { update: async (_id, patch) => { writes.push(patch); Object.assign(config, patch) } }
   const webServer = { register: (route) => { routes.push(route); return () => {} } }
-  const services = { settings, webServer }
+  const services = { settings, webServer, connection: {
+    admit({ headers }) {
+      if (!authority.startsWith('127.0.0.1:') || (headers.origin && headers.origin !== 'http://' + authority)) return { rejection: 403 }
+      return { peer: { principal: { kind: 'owner' }, signal: new AbortController().signal } }
+    },
+  } }
   const ctx = {
     fiber: { entry: { options: { id: 'dsh-proxy-pro' } } },
     get: (name) => services[name],

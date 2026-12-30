@@ -4,7 +4,15 @@
 
 ## 安装
 
-用 `dsh --version` 或桌面版的“关于”查看内核版本。Web 版按版本选择一条命令。请保留包名末尾的 `@2` 或 `@3`，省略后会跟随 npm 的 `latest`，可能装到与内核不兼容的版本。
+**DSH 0.4.0-rc.1 和 rc.2（插件预发布版）**
+
+发布后，桌面版填写 `@yanglaofish/dsh-proxy-pro@4.0.0-rc.1`。Web 版使用以下命令。面板仅允许通过宿主认证的所有者访问。
+
+```sh
+dsh plugin --profile web add @yanglaofish/dsh-proxy-pro@4.0.0-rc.1
+```
+
+用 `dsh --version` 或桌面版的“关于”查看内核版本。Web 版按版本选择一条命令。以下旧版请保留包名末尾的 `@2` 或 `@3`，省略后会跟随 npm 的 `latest`，可能装到与内核不兼容的版本。
 
 **DSH 0.3.x（从 0.3.0-rc.2 起）使用插件 3.x**
 
