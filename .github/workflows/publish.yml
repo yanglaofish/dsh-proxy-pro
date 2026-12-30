@@ -32,6 +32,19 @@ jobs:
       id-token: write # OIDC trusted publishing (option B) / provenance
     steps:
       - uses: actions/checkout@v4
+      - name: Select npm channel for DSH 0.4
+        shell: bash
+        run: |
+          VER="$(node -p "require('./package.json').version")"
+          [[ "$GITHUB_REF" == "refs/tags/v$VER" ]] || exit 1
+          case "$VER" in
+            4.*-alpha.*) CHANNEL=alpha ;;
+            4.*-rc.*|4.*-beta.*) CHANNEL=next ;;
+            *-*) exit 1 ;;
+            4.*) CHANNEL=latest ;;
+            *) exit 1 ;;
+          esac
+          echo "CHANNEL=$CHANNEL" >> "$GITHUB_ENV"
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -55,7 +68,7 @@ jobs:
         run: node --check lib/index.js && node --check lib/client.js && node --check lib/proxy-core.js && node --check lib/tool-schemas.js
 
       - name: 安装严格 Schema 校验测试运行时
-        run: npm install --prefix .test-runtime --no-save --package-lock=false --ignore-scripts @deepseek-ai/dsh-tools@0.2.1-rc.2 --registry=https://registry.npmjs.org
+        run: npm install --prefix .test-runtime --no-save --package-lock=false --ignore-scripts @deepseek-ai/dsh-tools@0.4.0-rc.2 --registry=https://registry.npmjs.org
 
       - name: 运行测试
         env:
@@ -83,7 +96,7 @@ jobs:
           if npm view "@yanglaofish/dsh-proxy-pro@${VER}" version --registry=https://registry.npmjs.org >/dev/null 2>&1; then
             echo "version ${VER} is already on npmjs — skipping publish (re-run is a no-op, not a failure)"
           else
-            npm publish --registry=https://registry.npmjs.org --access=public --fetch-timeout=60000 --fetch-retries=0 --loglevel=http
+            npm publish --tag "$CHANNEL" --registry=https://registry.npmjs.org --access=public --fetch-timeout=60000 --fetch-retries=0 --loglevel=http
           fi
 
       - name: 核对上传处理状态
@@ -126,7 +139,28 @@ jobs:
           exit 0
 
       # 用户铁律（LESSONS §28）：publish 后不等，主动循环触发淘宝源同步。
-      - name: Taobao mirror — active sync + poll dist-tags.latest
+      - name: Preserve versioned npm channels
+        shell: bash
+        run: |
+          PKG="$(node -p "require('./package.json').name")"
+          VER="$(node -p "require('./package.json').version")"
+          [[ "$(npm view "$PKG@$CHANNEL" version)" == "$VER" ]] || exit 1
+          for major in 2 3 4; do
+            if [[ "$major" == 4 && "$CHANNEL" != latest ]]; then continue; fi
+            target=$(npm view "$PKG" versions --json | node -e '
+              const versions = JSON.parse(require("fs").readFileSync(0,"utf8"))
+              const eligible = versions.filter(v => /^\d+\.\d+\.\d+$/.test(v) && v.split(".")[0] === process.argv[1])
+              if (!eligible.length) process.exit(1)
+              console.log(eligible.sort((a,b)=>a.localeCompare(b,"en",{numeric:true})).at(-1))
+            ' "$major")
+            if [[ "$major" == 4 && "$target" != "$VER" ]]; then exit 1; fi
+            if [[ "$(npm view "$PKG" "dist-tags.dsh$major")" != "$target" ]]; then
+              npm dist-tag add "$PKG@$target" "dsh$major"
+            fi
+            [[ "$(npm view "$PKG@dsh$major" version)" == "$target" ]] || exit 1
+          done
+
+      - name: Taobao mirror — active sync + poll selected dist-tag
         shell: bash
         run: |
           VER="$(node -p "require('./package.json').version")"
@@ -138,8 +172,8 @@ jobs:
               -H 'content-type: application/json' -d '{}' -o /tmp/sync.json -w 'sync trigger http=%{http_code}\n' || true
             cat /tmp/sync.json 2>/dev/null || true
             LATEST=$(curl --connect-timeout 10 --max-time 15 -sS "https://registry.npmmirror.com/${ENC}?release-check=${GITHUB_RUN_ID:-local}-${i}" \
-              | TARGET_VERSION="$VER" node -e "let d='';process.stdin.on('data',c=>d+=c).on('end',()=>{try{const j=JSON.parse(d);console.log(j.versions?.[process.env.TARGET_VERSION]?j['dist-tags']?.latest||'':'')}catch{console.log('')}})" 2>/dev/null || echo '')
-            echo "poll $i: tb latest=$LATEST"
+              | TARGET_VERSION="$VER" node -e "let d='';process.stdin.on('data',c=>d+=c).on('end',()=>{try{const j=JSON.parse(d);console.log(j.versions?.[process.env.TARGET_VERSION]?j['dist-tags']?.[process.env.CHANNEL]||'':'')}catch{console.log('')}})" 2>/dev/null || echo '')
+            echo "poll $i: tb $CHANNEL=$LATEST"
             [ "$LATEST" = "$VER" ] && { echo "SYNCED: $LATEST"; exit 0; }
             sleep 10
           done
