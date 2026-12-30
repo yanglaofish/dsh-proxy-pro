@@ -144,7 +144,11 @@ jobs:
         run: |
           PKG="$(node -p "require('./package.json').name")"
           VER="$(node -p "require('./package.json').version")"
-          [[ "$(npm view "$PKG@$CHANNEL" version)" == "$VER" ]] || exit 1
+          for attempt in {1..10}; do
+            if [[ "$(npm view "$PKG@$CHANNEL" version --fetch-retries=0)" == "$VER" ]]; then break; fi
+            if [[ "$attempt" == 10 ]]; then exit 1; fi
+            sleep 6
+          done
           for major in 2 3 4; do
             if [[ "$major" == 4 && "$CHANNEL" != latest ]]; then continue; fi
             target=$(npm view "$PKG" versions --json | node -e '
