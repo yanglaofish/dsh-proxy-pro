@@ -1,15 +1,23 @@
 # dsh-proxy-pro
 
+[English](README-en.md) · 简体中文
+
 为 DeepSeek Harness 配置系统代理、自定义代理或按清单分流，并诊断每个网址的连接情况。
+
+## 4.0.0 · 跟随 DSH 语言
+
+在 DSH 的「设置 → 通用 → 语言」切换中文或英文。「代理配置」侧栏、设置面板、会话顶部开关、错误提示和路由诊断结果会一起更新。选择其他内置语言时显示英文。插件没有单独的语言开关。
+
+切换语言会保留尚未应用的地址、凭据、代理清单、直连名单和测试网址，既不提交配置，也不重新发起诊断。网址、规则、系统或第三方返回的原始错误以及工具名保留原文。
 
 ## 安装
 
-**DSH 0.4.0-rc.1 和 rc.2（插件预发布版）**
+**DSH 0.4.x（从 0.4.0-rc.1 起）使用插件 4.x**
 
-发布后，桌面版填写 `@yanglaofish/dsh-proxy-pro@4.0.0-rc.1`。Web 版使用以下命令。面板仅允许通过宿主认证的所有者访问。
+4.0.0 发布后，在桌面版插件管理中填写 `@yanglaofish/dsh-proxy-pro@4.0.0`。Web 版使用以下命令。面板仅允许通过宿主认证的所有者访问。
 
 ```sh
-dsh plugin --profile web add @yanglaofish/dsh-proxy-pro@4.0.0-rc.1
+dsh plugin --profile web add @yanglaofish/dsh-proxy-pro@4.0.0
 ```
 
 用 `dsh --version` 或桌面版的“关于”查看内核版本。Web 版按版本选择一条命令。以下旧版请保留包名末尾的 `@2` 或 `@3`，省略后会跟随 npm 的 `latest`，可能装到与内核不兼容的版本。
@@ -30,6 +38,7 @@ dsh plugin --profile web add @yanglaofish/dsh-proxy-pro@2
 
 | DSH | 桌面版 npm 包名 | GitHub 安装源 |
 | --- | --- | --- |
+| 0.4.x | `@yanglaofish/dsh-proxy-pro@4` | `github:yanglaofish/dsh-proxy-pro#dsh4.x` |
 | 0.3.x | `@yanglaofish/dsh-proxy-pro@3` | `github:yanglaofish/dsh-proxy-pro#dsh3.x` |
 | 0.2.x | `@yanglaofish/dsh-proxy-pro@2` | `github:yanglaofish/dsh-proxy-pro#dsh2.x` |
 
@@ -101,7 +110,7 @@ Proxy Pro 管理 DSH 的模型请求、网页请求和采用代理环境的子�
 
 ## 使用
 
-**对话头部胶囊按钮** —— 每会话头部右侧的「代理 · ON system / OFF」：绿点 = 代理生效、红点 = 关闭；一点切换总开关。头部按钮为配置驱动（打开即绿、零轮询），「关→开」操作触发 host 现读系统注册表并重新应用——代理状态异常时，直接在头部拨一下即可重检修复。
+**会话顶部开关** 显示「代理 · 开 · 系统」或「代理 · 关」等状态。绿点表示开关已打开，红点表示已关闭。请在设置面板确认代理是否真正生效。关闭再打开会触发宿主重新读取系统代理并应用已保存的配置。
 
 **设置 → 代理配置** ——
 
@@ -154,7 +163,7 @@ dsh-proxy-pro
 │   │   ├── apply()           settings 钩子 → 幂等 sync → 4 个工具 →
 │   │   │                     systemPrompt 段 → webServer API → 30s poll → teardown
 │   │   └── 模块级函数        probeTarget / forceChannelProbe（双通道探测）、
-│   │                         browser-trust fence（loopback + sec-fetch-site + origin）
+│   │                         宿主准入和有效所有者身份校验
 │   ├── client.js              客户端 bundle（__ModuleLoader__ 包装）
 │   │   ├── ProxyHeaderButton   对话头部胶囊：配置驱动、点击切换、关→开重检
 │   │   └── ProxyManagerPanel   设置页：状态行+开关、模式、自定义地址、直连名单、路由诊断
@@ -167,8 +176,9 @@ dsh-proxy-pro
 │   ├── rules.test.mjs         代理清单与优先级
 │   ├── rule-relay.test.mjs    真实本机转发、认证与切换
 │   └── tool-schema.test.mjs   工具 schema 编译前置校验（真实编译器）
-├── README.md
-└── package.json              bundle 清单：exports + dsh.client 声明（v1.0.0）
+├── locale/                   中英文插件标题、简介与说明文档路径
+├── README.md / README-en.md
+└── package.json              bundle 清单、exports 与 dsh.client 声明
 ```
 
 设置变化时重新计算代理、清单与直连名单。只有有效策略变化才重装 dispatcher，读取相同状态只刷新快照。规则模式下，DSH 底层的 `proxyRouteFor()` 可能返回本机转发地址。用户应通过插件的路由诊断查看最终线路。
@@ -183,8 +193,9 @@ dsh-proxy-pro
 | `makeSystemProxyReader` | 三次 `reg.exe` 查询（ProxyEnable / ProxyServer / ProxyOverride）解析为事实集 |
 | `sync / requestSync / effKey` | 幂等应用：写 env + dispatcher + 策略只发生在有效状态真正变化时；合并并发触发 |
 | `probeTarget / forceChannelProbe` | 支持按策略、强制代理和强制直连三种探测方式，识别 407 并提示检查代理凭据 |
-| `isTrustedPanelRequest` | 镜像 dsh 官方 `/api` 围栏：Host loopback（防 DNS rebinding）+ sec-fetch-site 同源 + Origin 校验 |
-| `useStatusOnce / useProxySnapshot` | client 侧：配置驱动显示 + 拉时现读；快照经 settingsScope 订阅 |
+| `denyIfUntrusted` | 按照宿主准入结果确认当前请求具有有效的所有者身份 |
+| `useStatusOnce / useProxySettings` | 设置面板与顶部开关共用宿主配置快照，按需读取实际状态 |
+| `useTranslation` | 通过 DSH 的 locale 服务订阅语言变化，已完成的诊断按结构化结果重新显示 |
 
 ### 数据流
 
@@ -202,7 +213,7 @@ dsh-proxy-pro
 - **卸载不卡**：disposer 的 `agent.close()` 排空 keep-alive 可能阻塞数秒，卸除改为 fire-and-forget，让连接池后台排空。
 - **面板访问控制**：路由声明 `auth: 'required'`。宿主检查 Host、Origin 和凭据，插件确认所有者身份仍然有效。
 - **工具 schema 前置校验**：`test/tool-schema.test.mjs` 用真实 dsh-tools 编译器在应用启动前编译全部工具 schema——boot-time 崩溃类问题不再出现（LESSONS §15）。
-- **依赖取舍**：undici 零直接依赖（避免实例错版）；在 `peerDependencies` 声明 `undici`（`^8.0.0`，DSH 0.3.x 宿主经 `@deepseek-ai/dsh-http-proxy` 固定 `8.12.4`），让本地 `link:` 安装时路由诊断的 `import('undici')` 使用宿主副本，不另装一份。其余 peerDependencies 对齐运行时 `@deepseek-ai/*` 版本（解析由 DSH profile resolver 兜底到 app 副本）。
+- **依赖** 在 `peerDependencies` 声明 `undici` 的 `^8.0.0` 范围，使本地 `link:` 安装时的路由诊断使用 DSH 0.4 宿主副本。
 
 ## 开发
 
@@ -215,10 +226,13 @@ dsh-proxy-pro
 
 ```sh
 # 安装隔离的真实运行时，运行完整测试与双进程验证
-npm install --prefix .test-runtime --no-save @deepseek-ai/dsh@0.3.0-rc.4
+npm install --prefix .test-runtime --no-save @deepseek-ai/dsh@0.4.0-rc.2 react@18.3.1 react-dom@18.3.1 playwright
 npm test
 node scripts/verify-desktop-runtime.mjs .test-runtime
+npm run test:browser
 ```
+
+浏览器测试使用 Playwright 的 Chromium，或通过 `CHROME_PATH` 指定本机 Chrome 或 Edge。测试在独立页面中加载 DSH 的语言服务与 React，使用隔离的网络替身，检查 320 像素宽的面板、语言切换、表单保留和诊断结果。可用 `DSH_UI_RUNTIME` 指向已安装测试依赖的目录，用 `DSH_LOCALE_MODULE` 指向 DSH 的 `dsh-client-locale/lib/client.js`。
 
 装有官方 Windows 桌面版时，可额外运行真实内核验证（替换为本机安装目录）：
 

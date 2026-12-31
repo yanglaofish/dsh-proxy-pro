@@ -1,20 +1,23 @@
 {
   "name": "@yanglaofish/dsh-proxy-pro",
-  "version": "4.0.0-rc.1",
+  "version": "4.0.0",
   "description": "DSH proxy manager with Windows system, custom and simple rules modes. Proxy only selected hosts or use a bypass list, diagnose URL routes and switch from the conversation header.",
   "type": "module",
   "main": "./lib/index.js",
   "exports": {
     ".": "./lib/index.js",
     "./client": "./lib/client.js",
+    "./locale/*.json": "./locale/*.json",
     "./cordis.patch.yml": "./cordis.patch.yml",
     "./package.json": "./package.json"
   },
   "files": [
     "lib",
+    "locale/*.json",
     "docs",
     "cordis.patch.yml",
     "README.md",
+    "README-en.md",
     "LICENSE"
   ],
   "keywords": [
@@ -36,7 +39,8 @@
     "url": "https://github.com/yanglaofish/dsh-proxy-pro/issues"
   },
   "scripts": {
-    "test": "node --test test/*.mjs"
+    "test": "node --test test/*.mjs",
+    "test:browser": "node --test scripts/verify-browser-locale.mjs"
   },
   "peerDependencies": {
     "@deepseek-ai/cordis": "^4.0.0",
@@ -55,6 +59,7 @@
     "client": {
       "platform": "web",
       "inject": [
+        "@deepseek-ai/dsh-client-locale",
         "@deepseek-ai/dsh-client-ui-slots",
         "@deepseek-ai/dsh-client-ui-settings",
         "@deepseek-ai/dsh-client-ui-conversation"

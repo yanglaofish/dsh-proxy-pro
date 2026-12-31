@@ -128,6 +128,7 @@ test('the browser half no longer requires the removed settingsScope service', ()
 
 test('客户端清单只注入 DSH 0.4 实际存在的界面模块', () => {
   assert.deepEqual(manifest.dsh.client.inject, [
+    '@deepseek-ai/dsh-client-locale',
     '@deepseek-ai/dsh-client-ui-slots',
     '@deepseek-ai/dsh-client-ui-settings',
     '@deepseek-ai/dsh-client-ui-conversation',

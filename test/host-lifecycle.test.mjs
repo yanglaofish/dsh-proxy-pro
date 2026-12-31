@@ -2,6 +2,55 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { harness } from './helpers/host.mjs'
 import { transport } from './helpers/host-dependencies.mjs'
+import { registerHooks } from 'node:module'
+import { probes } from './helpers/probe-transport.mjs'
+
+test('panel validation provides stable codes and positions without translating or echoing submitted values', async t => {
+  const h = harness(t)
+  await h.start()
+  for (const [patch, code, index] of [
+    [{ mode: 'invalid' }, 'invalidMode'],
+    [{ ruleSource: 'invalid' }, 'invalidSource'],
+    [{ customUrl: 'socks5://private:1234' }, 'invalidAddress'],
+    [{ mode: 'rules', ruleSource: 'custom', customUrl: '' }, 'missingUpstream'],
+    [{ proxyRules: 'private'.repeat(3000) }, 'rulesTooLong'],
+    [{ proxyRules: 'a.example,b.example,http://private/path' }, 'invalidRule', 3],
+  ]) {
+    const response = await h.request('POST', '/config', {}, patch)
+    assert.equal(response.status, 400)
+    const data = JSON.parse(response.body)
+    assert.equal(data.errorCode, code)
+    assert.equal(data.errorIndex, index)
+    assert.match(data.error, /\p{Script=Han}/u)
+    assert.doesNotMatch(response.body, /private|test-password/)
+  }
+  assert.deepEqual(h.writes, [])
+})
+
+test('panel diagnostics return redacted display data without changing the default route or tool response', async t => {
+  const network = new URL('./helpers/probe-transport.mjs', import.meta.url).href
+  const hooks = registerHooks({ resolve(specifier, context, next) {
+    return specifier === 'undici' ? { url: network, shortCircuit: true } : next(specifier, context)
+  } })
+  t.after(() => hooks.deregister())
+  const h = harness(t)
+  await h.start()
+  Object.assign(probes, { proxy: 407, calls: [], direct: method => {
+    if (method === 'HEAD') return { status: 500 }
+    throw new Error('fetch failed', { cause: { code: 'ENOTFOUND' } })
+  } })
+  const url = 'https://host.example/'
+  const path = '/route?url=' + encodeURIComponent(url)
+  const response = await h.request('GET', path + '&details=1')
+  const { details, ok, ...result } = JSON.parse(response.body)
+  assert.equal(ok, true)
+  assert.doesNotMatch(response.body, /test-password/)
+  assert.deepEqual(probes.calls.map(call => call.method), ['HEAD', 'HEAD', 'GET'])
+  assert.equal(details?.example, 'http://proxy.example:8080')
+  assert.deepEqual(details.direct, { head: 500, failure: 'dns', code: 'ENOTFOUND' })
+  assert.deepEqual(JSON.parse((await h.request('GET', path)).body), { ok, ...result })
+  assert.deepEqual(await h.tools.get('proxy_test').execute({ url }), result)
+})
 
 test('启动即应用已开启的自定义代理，连接参数保留认证和内网直连名单', async (t) => {
   const h = harness(t)
