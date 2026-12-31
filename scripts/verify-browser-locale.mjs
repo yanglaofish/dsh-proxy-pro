@@ -162,8 +162,25 @@ test('live DSH locale changes preserve pending edits, saved credentials, routes 
   assert.match(await page.locator('[data-proxy-error]').innerText(), /第 2 项/)
   assert.equal(host.writes.length, 0)
   await rules.fill(values[1])
-  const pauseSave = Promise.withResolvers()
   const update = host.services.settings.update
+  const failure = Promise.withResolvers()
+  host.services.settings.update = async () => {
+    await failure.promise
+    throw new Error('stale server message')
+  }
+  await action('应用配置')
+  await viaGeneral('en')
+  await bypass.fill('later.example')
+  failure.resolve()
+  const alert = page.getByRole('alert')
+  await alert.waitFor()
+  assert.match(await alert.innerText(), /try again/i)
+  assert.doesNotMatch(await header.getAttribute('title'), /stale server message/)
+  await viaGeneral('zh')
+  assert.match(await alert.innerText(), /请重试/)
+  assert.equal(await bypass.inputValue(), 'later.example')
+  await bypass.fill(values[2])
+  const pauseSave = Promise.withResolvers()
   host.services.settings.update = async (...args) => {
     await pauseSave.promise
     await update(...args)

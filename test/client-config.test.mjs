@@ -216,6 +216,49 @@ test('the header toggle keeps a draft unless the host reports an external change
   assert.equal(apply().disabled, true)
 })
 
+test('Apply cannot queue an old address behind a toggle that reveals a newer host configuration', async () => {
+  const { get, store, requests, address, apply } = await panelHarness()
+  const saved = { ...initial, mode: 'custom', customUrl: 'http://old.test:8080' }
+  const load = store.refresh()
+  requests.shift().send(reply(saved))
+  await load
+  get(n => n.props?.id === 'dsxprx-noproxy').onChange({ target: { value: 'draft.test' } })
+  const oldApply = apply()
+  assert.equal(oldApply.disabled, false)
+  const toggle = store.setEnabled(true)
+  const duringToggle = apply()
+  // Exercise the rendered handler and a click captured just before re-render.
+  duringToggle.onClick()
+  oldApply.onClick()
+  await tick()
+  assert.deepEqual(requests[0].body, { enabled: true })
+  requests.shift().send(reply({ ...saved, enabled: true, customUrl: 'http://new.test:8080' }))
+  await toggle
+  oldApply.onClick()
+  await tick()
+  assert.equal(requests.length, 0)
+  assert.equal(duringToggle.disabled, true)
+  assert.equal(address().value, 'http://new.test:8080')
+  assert.equal(apply().disabled, true)
+})
+
+test('a late save failure keeps a newer draft and a retry alert without stale field information', async () => {
+  const { get, store, requests, address, apply, select } = await panelHarness()
+  select('custom')
+  address().onChange({ target: { value: 'old.test:8080' } })
+  apply().onClick()
+  await tick()
+  address().onChange({ target: { value: 'new.test:8080' } })
+  requests.shift().send({ ok: false, error: 'stale field', errorCode: 'invalidRule', errorIndex: 12 }, 503)
+  await tick()
+  assert.equal(address().value, 'new.test:8080')
+  assert.equal(apply().disabled, false)
+  assert.ok(get(n => n.props?.role === 'alert'))
+  assert.equal(store.getSnapshot().errorCode, 'saveRetry')
+  assert.equal(store.getSnapshot().errorIndex, undefined)
+  assert.doesNotMatch(store.getSnapshot().error, /stale field/)
+})
+
 test('简单规则代理是独立的第三种模式，清单与上游保持草稿，应用时一起提交', async () => {
   const { get, address, apply, select, requests } = await panelHarness()
   const rules = () => get(n => n.props?.id === 'dsxprx-rules')
