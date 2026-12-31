@@ -14,9 +14,9 @@ async function harness() {
   const requests = []
   const fetch = (url, options) => new Promise(resolve => requests.push({
     url, body: options?.body && JSON.parse(options.body),
-    send: data => resolve({ json: async () => data }),
+    send: (data, status = 200) => resolve({ status, json: async () => data }),
   }))
-  vm.runInNewContext(source, { console, fetch, window: { __ModuleLoader__: { load(bundle) {
+  vm.runInNewContext(source, { console, fetch, AbortController, window: { __ModuleLoader__: { load(bundle) {
     store = bundle.factory(() => ({})).store()
   } } } })
   const initialLoad = store.refresh()
@@ -80,6 +80,68 @@ test('写入失败时恢复已确认状态并允许重试，不丢弃后续写�
   assert.equal(store.getSnapshot().value.enabled, true)
 })
 
+test('an unchanged refresh preserves a validation failure until the confirmed settings change', async () => {
+  const { store, requests } = await harness()
+  const write = store.update({ mode: 'rules', proxyRules: 'ok.test,bad/path' })
+  await tick()
+  requests.shift().send({ ok: false, error: '第 2 项无效', errorCode: 'invalidRule', errorIndex: 2 }, 400)
+  await assert.rejects(write)
+  const same = store.refresh()
+  requests.shift().send(reply(initial))
+  await same
+  assert.equal(store.getSnapshot().errorCode, 'invalidRule')
+  assert.equal(store.getSnapshot().errorIndex, 2)
+  const changed = store.refresh()
+  requests.shift().send(reply({ ...initial, noProxy: 'changed.test' }))
+  await changed
+  assert.equal(store.getSnapshot().error, '')
+  assert.equal(store.getSnapshot().errorCode, undefined)
+  assert.equal(store.getSnapshot().errorIndex, undefined)
+})
+
+test('loss of ownership scrubs settings and prevents already queued writes from crossing contexts', async () => {
+  const { store, requests } = await harness()
+  const first = store.setEnabled(true)
+  const next = store.update({ customUrl: 'http://secret@private.test:8080' })
+  await tick()
+  requests.shift().send({}, 403)
+  await assert.rejects(first)
+  await tick()
+  assert.equal(requests.length, 0)
+  await assert.rejects(next)
+  assert.equal(store.getSnapshot().value, undefined)
+  assert.equal(store.getSnapshot().writable, false)
+  assert.equal(store.getSnapshot().errorCode, 'ownerOnly')
+})
+
+test('a late probe result cannot replace the result of a new connection or survive plugin disposal', async () => {
+  const { store, requests } = await harness()
+  const url = 'https://private.test/'
+  store.setTarget(url)
+  const old = store.diagnose()
+  const oldRequest = requests.shift()
+  store.changeConnection(false)
+  const reconnect = store.refresh()
+  requests.shift().send(reply(initial))
+  await reconnect
+  assert.equal(store.getSnapshot().panel.diagUrl, '')
+  store.setTarget(url)
+  const current = store.diagnose()
+  requests.shift().send({ ok: true, verdict: 'both-ok' })
+  await current
+  oldRequest.send({ ok: true, verdict: 'both-bad' })
+  await old
+  assert.equal(store.getSnapshot().panel.result.data.verdict, 'both-ok')
+  const pending = store.setEnabled(true)
+  await tick()
+  store.dispose()
+  requests.shift().send(reply({ ...initial, enabled: true }))
+  await assert.rejects(pending)
+  assert.equal(store.getSnapshot().value, undefined)
+  assert.equal(store.getSnapshot().panel.diagUrl, '')
+  assert.equal(store.getSnapshot().panel.result, null)
+})
+
 async function panelHarness() {
   let panel, cursor
   const cells = []
@@ -135,6 +197,23 @@ test('模式和输入框只修改草稿，切换即时可见，点击应用才�
   assert.equal(address().value, 'localhost:9999')
   get(n => n.children?.includes('还原')).onClick()
   assert.equal(address().value, 'http://localhost:8888')
+})
+
+test('the header toggle keeps a draft unless the host reports an external change to saved settings', async () => {
+  const { store, requests, select, address, apply } = await panelHarness()
+  select('custom')
+  address().onChange({ target: { value: 'http://draft.test:8080' } })
+  const on = store.setEnabled(true)
+  await tick()
+  requests.shift().send(reply({ ...initial, enabled: true }))
+  await on
+  assert.equal(address().value, 'http://draft.test:8080')
+  const off = store.setEnabled(false)
+  await tick()
+  requests.shift().send(reply({ ...initial, mode: 'custom', customUrl: 'http://new.test:8080' }))
+  await off
+  assert.equal(address().value, 'http://new.test:8080')
+  assert.equal(apply().disabled, true)
 })
 
 test('简单规则代理是独立的第三种模式，清单与上游保持草稿，应用时一起提交', async () => {

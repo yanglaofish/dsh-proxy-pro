@@ -9,7 +9,7 @@ const readPlugin = createRequire(import.meta.url)
 
 function plugin() {
   let ui
-  vm.runInNewContext(client, { window: { __ModuleLoader__: {
+  vm.runInNewContext(client, { AbortController, window: { __ModuleLoader__: {
     load(bundle) { ui = bundle.factory(() => ({})) },
   } } })
   return ui

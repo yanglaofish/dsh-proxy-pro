@@ -10,6 +10,8 @@ Choose Chinese or English in **Settings → General → Language**. The sidebar,
 
 Changing language preserves the current conversation, unfinished edits, credentials, rules, bypass list and test URL. It does not save your settings or run another test. Addresses, hostnames, tool names and raw errors from external services stay in their original form.
 
+Drafts and test results stay in memory for the current connection. When you return to Proxy settings, the plugin checks access and the saved configuration before displaying the form. Changes made elsewhere, reconnecting, losing access or unloading the plugin clear this temporary state.
+
 ## Installation
 
 Check the DSH version in **About** or run `dsh --version`. Only an authenticated owner can access the panel. Choose the plugin major version that matches your DSH runtime.

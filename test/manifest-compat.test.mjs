@@ -128,6 +128,7 @@ test('the browser half no longer requires the removed settingsScope service', ()
 
 test('客户端清单只注入 DSH 0.4 实际存在的界面模块', () => {
   assert.deepEqual(manifest.dsh.client.inject, [
+    '@deepseek-ai/dsh-client-connection',
     '@deepseek-ai/dsh-client-locale',
     '@deepseek-ai/dsh-client-ui-slots',
     '@deepseek-ai/dsh-client-ui-settings',
@@ -136,7 +137,7 @@ test('客户端清单只注入 DSH 0.4 实际存在的界面模块', () => {
 })
 
 test('the client talks to the host config API instead of the settings transport', () => {
-  assert.ok(/fetchJson\("\/config"/.test(clientSource), 'client.js must read the host /config endpoint')
+  assert.ok(/request\("\/config"/.test(clientSource), 'client.js must read the host /config endpoint')
   assert.ok(/createProxyStore/.test(clientSource), 'client.js must build the host-backed config store')
 })
 
