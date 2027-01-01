@@ -18,13 +18,13 @@
 
 **DSH 0.4.x（从 0.4.0-rc.1 起）使用插件 4.x**
 
-双语界面已合入 GitHub 的 `dsh4.x` 分支。桌面版在插件管理中填写 `github:yanglaofish/dsh-proxy-pro#dsh4.x`。Web 版运行下面的命令。面板仅允许通过宿主认证的所有者访问。
+**[4.0.0 正式版](https://github.com/yanglaofish/dsh-proxy-pro/releases/tag/v4.0.0)** 支持 DSH `>=0.4.0-rc.1 <0.5.0-0`。桌面版在插件管理中填写 `@yanglaofish/dsh-proxy-pro@4.0.0`。Web 版运行下面的命令。面板仅允许通过宿主认证的所有者访问。
 
 ```sh
-dsh plugin --profile web add github:yanglaofish/dsh-proxy-pro#dsh4.x
+dsh plugin --profile web add @yanglaofish/dsh-proxy-pro@4.0.0
 ```
 
-npm 上的 4.x 版本为 `4.0.0-rc.1`，尚未包含双语界面。省略版本号会跟随 npm 的 `latest`，当前为面向 DSH 0.3 的 3.1.0。
+使用 `@dsh4` 或 `@4` 跟随 4.x 正式版。**npm 的 `latest` 已从 3.x 升至 4.x。** DSH 0.3 用户请指定 `@3`。
 
 **DSH 0.3.x（从 0.3.0-rc.2 起）使用插件 3.x**
 
@@ -48,7 +48,7 @@ dsh plugin --profile web add @yanglaofish/dsh-proxy-pro@2
 
 | DSH | 已发布的 npm 安装源 | GitHub 安装源 |
 | --- | --- | --- |
-| 0.4.x | `@yanglaofish/dsh-proxy-pro@4.0.0-rc.1` | `github:yanglaofish/dsh-proxy-pro#dsh4.x` |
+| 0.4.x | `@yanglaofish/dsh-proxy-pro@4.0.0` | `github:yanglaofish/dsh-proxy-pro#dsh4.x` |
 | 0.3.x | `@yanglaofish/dsh-proxy-pro@3` | `github:yanglaofish/dsh-proxy-pro#dsh3.x` |
 | 0.2.x | `@yanglaofish/dsh-proxy-pro@2` | `github:yanglaofish/dsh-proxy-pro#dsh2.x` |
 

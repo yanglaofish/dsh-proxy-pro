@@ -18,16 +18,18 @@ Check the DSH version in **About** or run `dsh --version`. Only an authenticated
 
 | DSH | Published npm package | GitHub source |
 | --- | --- | --- |
-| 0.4.x from 0.4.0-rc.1 | `@yanglaofish/dsh-proxy-pro@4.0.0-rc.1` | `github:yanglaofish/dsh-proxy-pro#dsh4.x` |
+| 0.4.x from 0.4.0-rc.1 | `@yanglaofish/dsh-proxy-pro@4.0.0` | `github:yanglaofish/dsh-proxy-pro#dsh4.x` |
 | 0.3.x from 0.3.0-rc.2 | `@yanglaofish/dsh-proxy-pro@3` | `github:yanglaofish/dsh-proxy-pro#dsh3.x` |
 | 0.2.x from 0.2.0-rc.2 | `@yanglaofish/dsh-proxy-pro@2` | `github:yanglaofish/dsh-proxy-pro#dsh2.x` |
 
-For the bilingual interface on DSH 0.4, enter `github:yanglaofish/dsh-proxy-pro#dsh4.x` in the Desktop plugin manager or run these commands for the Web profile. The npm release candidate `4.0.0-rc.1` predates the bilingual interface. Omitting the version selects npm’s `latest`, currently 3.1.0 for DSH 0.3.
+**[4.0.0 stable](https://github.com/yanglaofish/dsh-proxy-pro/releases/tag/v4.0.0)** supports DSH `>=0.4.0-rc.1 <0.5.0-0`. Enter `@yanglaofish/dsh-proxy-pro@4.0.0` in the Desktop plugin manager or run the following commands for the Web profile.
 
 ```sh
-dsh plugin --profile web add github:yanglaofish/dsh-proxy-pro#dsh4.x
+dsh plugin --profile web add @yanglaofish/dsh-proxy-pro@4.0.0
 dsh web
 ```
+
+Use `@dsh4` or `@4` to track stable 4.x releases. **The npm `latest` tag has moved from 3.x to 4.x.** On DSH 0.3, specify `@3`.
 
 Desktop and Web have separate plugin installations. Restart the corresponding DSH instance after installation. On DSH 0.3, [pnpm’s minimum release age](https://pnpm.io/settings/dependency-resolution#minimumreleaseage) may cause `@3` to resolve to an earlier 3.x version. To pin 3.1.0, enter `@yanglaofish/dsh-proxy-pro@3.1.0` on Desktop or use the following Web command.
 
