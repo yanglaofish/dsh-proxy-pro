@@ -27,6 +27,16 @@ import {
   systemFactsEqual,
 } from '../lib/proxy-core.js'
 
+test('状态和认证提示脱敏，但代理解析和配置编辑保留完整凭证', () => {
+  const raw = 'http://user:test-password@proxy.example:8080'
+  const config = { enabled: true, mode: 'custom', customUrl: raw, noProxy: '*.intranet.example' }
+  const effective = resolveProxyState(config)
+  assert.equal(effective.url, raw)
+  assert.equal(configPayload(config).config.customUrl, raw)
+  assert.equal(summarize({ config, effective }).url, 'http://proxy.example:8080')
+  assert.ok(!keepaliveHint('407', raw).includes('test-password'))
+})
+
 // ---- dsh 0.2 settings model (LESSONS §33/§36) ----------------------------
 
 /** Minimal stand-in for the cordis context identity used by entry-id resolution. */
@@ -71,6 +81,8 @@ test('readProxyConfig yields the plain config the tools/client/API consume', () 
   const live = {
     enabled: volatileRef(true),
     mode: volatileRef('custom'),
+    ruleSource: volatileRef('custom'),
+    proxyRules: volatileRef('api.example.org'),
     customUrl: volatileRef('http://127.0.0.1:7890'),
     noProxy: volatileRef('a,b'),
     systemPollMs: 30000,
@@ -78,6 +90,8 @@ test('readProxyConfig yields the plain config the tools/client/API consume', () 
   assert.deepEqual(readProxyConfig(live), {
     enabled: true,
     mode: 'custom',
+    ruleSource: 'custom',
+    proxyRules: 'api.example.org',
     customUrl: 'http://127.0.0.1:7890',
     noProxy: 'a,b',
     systemPollMs: 30000,
@@ -93,7 +107,7 @@ test('readProxyConfig yields the plain config the tools/client/API consume', () 
 test('configPayload shapes the client panel payload and never leaks extra fields', () => {
   const payload = configPayload({ enabled: true, mode: 'custom', customUrl: 'http://127.0.0.1:7890', noProxy: 'a,b', systemPollMs: 5000, secret: 'nope' })
   assert.deepEqual(payload, {
-    config: { enabled: true, mode: 'custom', customUrl: 'http://127.0.0.1:7890', noProxy: 'a,b', systemPollMs: 5000 },
+    config: { enabled: true, mode: 'custom', ruleSource: 'system', proxyRules: '', customUrl: 'http://127.0.0.1:7890', noProxy: 'a,b', systemPollMs: 5000 },
     writable: true,
   })
   // Schema-validated booleans only: a truthy non-boolean must not switch the UI on.
@@ -101,7 +115,7 @@ test('configPayload shapes the client panel payload and never leaks extra fields
   // A composition that cannot persist must not offer enabled controls.
   assert.equal(configPayload({ enabled: true }, false).writable, false)
   assert.deepEqual(configPayload(undefined), {
-    config: { enabled: false, mode: 'none', customUrl: '', noProxy: '', systemPollMs: 0 },
+    config: { enabled: false, mode: 'none', ruleSource: 'system', proxyRules: '', customUrl: '', noProxy: '', systemPollMs: 0 },
     writable: true,
   })
 })
@@ -241,6 +255,8 @@ test('systemFactsEqual: http/https-only differences are unequal (drive re-sync +
 test('keepaliveHint only fires on 407/NTLM signals and uses the given proxy URL', () => {
   assert.ok(keepaliveHint('407 Proxy Authentication Required', 'http://127.0.0.1:7890').length > 0)
   assert.ok(keepaliveHint('ECONNREFUSED').length === 0)
+  assert.equal(keepaliveHint('invalid proxy URL http://proxy.example:407'), '')
+  assert.equal(keepaliveHint('connect timeout 4070ms'), '')
 })
 
 test('keepaliveHint prefers the caller-provided proxy over a neutral placeholder', () => {
@@ -333,11 +349,11 @@ test('classifyProbeStatus: 4xx is degraded with a cause and a fix', () => {
   assert.match(classifyProbeStatus(404).short, /404/)
 })
 
-test('headNeedsGetRetry: a HEAD 404 must be retried with GET (网关的 HEAD 陷阱)', () => {
-  for (const code of [404, 405, 501]) {
+test('只对可疑的 HEAD 应答复测一次 GET，认证、限流和网关超时不重试', () => {
+  for (const code of [404, 405, 500, 501]) {
     assert.equal(headNeedsGetRetry(code), true, `HEAD ${code} should retry with GET`)
   }
-  for (const code of [200, 204, 301, 401, 403, 407, 429, 500, 502, 503, 504]) {
+  for (const code of [200, 204, 301, 401, 403, 407, 429, 502, 503, 504]) {
     assert.equal(headNeedsGetRetry(code), false, `HEAD ${code} should not retry`)
   }
 })
@@ -360,6 +376,42 @@ test('classifyProbeStatus: gateway and server errors are unusable, not "reachabl
   const timeout = classifyProbeStatus(504)
   assert.equal(timeout.verdict, 'unusable')
   assert.match(timeout.why, /上游|超时/)
+})
+
+test('代理 HTTP 500 且直连重置时不能断言目标报错或排除代理故障', () => {
+  const proxy = classifyProbeStatus(500)
+  const dual = combineDualProbe(proxy, classifyTargetFailure({ code: 'ECONNRESET' }))
+  assert.equal(dual.verdict, 'both-bad')
+  assert.match(dual.why, /500/)
+  assert.match(dual.fix, /代理.*日志/)
+  assert.doesNotMatch([proxy.short, proxy.why, proxy.fix, dual.fix].join(' '), /目标服务端错误|路由没问题|与代理开关无关/)
+})
+
+test('直连可用而代理持续返回 500 时，不把服务响应误报为代理被拦', () => {
+  const result = combineDualProbe(classifyProbeStatus(500), classifyProbeStatus(200))
+  assert.equal(result.verdict, 'direct-only')
+  assert.match(result.why, /500/)
+  assert.doesNotMatch(result.short + result.why, /被拦|未能连接/)
+})
+
+test('识别 undici fetch 外层异常中代理返回的 407', () => {
+  const result = classifyTargetFailure(new Error('fetch failed', {
+    cause: new Error('Proxy response (407) !== 200 when HTTP Tunneling'),
+  }))
+  assert.equal(result.kind, 'auth')
+  assert.equal(result.status, 407)
+})
+
+test('undici 的 HTTP 代理认证错误即使带 UND_ERR_INVALID_ARG 也优先报告 407', () => {
+  const result = classifyTargetFailure(new Error('fetch failed', {
+    cause: Object.assign(new Error('Proxy Authentication Required (407)'), { code: 'UND_ERR_INVALID_ARG' }),
+  }))
+  assert.equal(result.kind, 'auth')
+  assert.equal(result.status, 407)
+  assert.match(result.short, /407/)
+  assert.doesNotMatch(result.short, /NTLM|dispatcher/)
+  assert.equal(classifyTargetFailure({ cause: { code: 'ECONNREFUSED', message: 'connect 127.0.0.1:407' } }).kind, 'unreachable')
+  assert.notEqual(classifyTargetFailure({ message: 'invalid proxy URL http://proxy.example:407' }).kind, 'auth')
 })
 
 test('classifyProbeStatus: 407 is unusable and names the proxy auth wall', () => {
@@ -446,7 +498,8 @@ test('combineDualProbe: both legs fail with connection errors → both-bad, both
   assert.equal(c.verdict, 'both-bad')
   assert.equal(c.proxyBadge.tone, 'bad')
   assert.equal(c.directBadge.tone, 'bad')
-  assert.match(c.fix, /与代理开关无关/)
+  assert.match(c.fix, /网络/)
+  assert.doesNotMatch(c.fix, /与代理开关无关/)
 })
 
 test('combineDualProbe: proxy 504 + direct timeout → both-bad 但代理徽章 warn(链路通·网关报错), 不是 red 链路不通', () => {
@@ -467,4 +520,12 @@ test('combineDualProbe: proxy OK + direct 404 → proxy-only, 直连徽章 warn(
   assert.equal(c.proxyBadge.tone, 'ok')
   assert.equal(c.directBadge.tone, 'warn')
   assert.match(c.directBadge.text, /链路通/)
+})
+
+test('HTTPS CONNECT 的 407 即使被 Request was cancelled 再包一层也保留认证提示', () => {
+  const result = classifyTargetFailure(new TypeError('fetch failed', {
+    cause: new Error('Request was cancelled.', { cause: new Error('Proxy response (407) !== 200 when HTTP Tunneling') }),
+  }))
+  assert.equal(result.status, 407)
+  assert.equal(result.kind, 'auth')
 })

@@ -14,6 +14,7 @@
 #   B) OIDC trusted publishing: npmjs package settings → "Trusted publishers"
 #      → connect yanglaofish/dsh-proxy-pro (also needs the id-token permission
 #      declared below).
+#      状态查询另需只读 NPM_STATUS 凭据；缺少时停止，避免未知上传状态下重复提交。
 name: Publish npm
 
 on:
@@ -25,11 +26,25 @@ on:
 jobs:
   publish:
     runs-on: ubuntu-latest
+    timeout-minutes: 12
     permissions:
       contents: read
       id-token: write # OIDC trusted publishing (option B) / provenance
     steps:
       - uses: actions/checkout@v4
+      - name: Select npm channel for DSH 0.4
+        shell: bash
+        run: |
+          VER="$(node -p "require('./package.json').version")"
+          [[ "$GITHUB_REF" == "refs/tags/v$VER" ]] || exit 1
+          case "$VER" in
+            4.*-alpha.*) CHANNEL=alpha ;;
+            4.*-rc.*|4.*-beta.*) CHANNEL=next ;;
+            *-*) exit 1 ;;
+            4.*) CHANNEL=latest ;;
+            *) exit 1 ;;
+          esac
+          echo "CHANNEL=$CHANNEL" >> "$GITHUB_ENV"
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -52,15 +67,52 @@ jobs:
       - name: Syntax check
         run: node --check lib/index.js && node --check lib/client.js && node --check lib/proxy-core.js && node --check lib/tool-schemas.js
 
+      - name: 安装严格 Schema 校验测试运行时
+        run: npm install --prefix .test-runtime --no-save --package-lock=false --ignore-scripts @deepseek-ai/dsh-tools@0.4.0-rc.2 --registry=https://registry.npmjs.org
+
+      - name: 运行测试
+        env:
+          DSH_TOOLS_MODULE: ${{ github.workspace }}/.test-runtime/node_modules/@deepseek-ai/dsh-tools/lib/index.js
+        run: npm test
+
+      - name: 查询已有上传状态
+        id: upload_status
+        env:
+          NPM_TOKEN: ${{ secrets.NPM_STATUS || secrets.NPM }}
+        run: |
+          if [ -n "$NPM_TOKEN" ]; then
+            node scripts/npm-version-status.mjs
+          else
+            echo "::error::缺少上传状态查询凭据（NPM_STATUS 或 NPM），无法确认是否已受理，停止重复提交。"
+            exit 1
+          fi
+
       - name: Publish to npmjs (idempotent — skips an already-published version)
+        if: steps.upload_status.outputs.accepted != 'true'
+        timeout-minutes: 3
         shell: bash
         run: |
           VER="$(node -p "require('./package.json').version")"
           if npm view "@yanglaofish/dsh-proxy-pro@${VER}" version --registry=https://registry.npmjs.org >/dev/null 2>&1; then
             echo "version ${VER} is already on npmjs — skipping publish (re-run is a no-op, not a failure)"
           else
-            npm publish --registry=https://registry.npmjs.org --access=public
+            npm publish --tag "$CHANNEL" --registry=https://registry.npmjs.org --access=public --fetch-timeout=60000 --fetch-retries=0 --loglevel=http
           fi
+
+      - name: 核对上传处理状态
+        if: always()
+        env:
+          NPM_TOKEN: ${{ secrets.NPM_STATUS || secrets.NPM }}
+        run: |
+          if [ -n "$NPM_TOKEN" ]; then
+            node scripts/npm-version-status.mjs
+          fi
+
+      - name: 只读诊断注册表连接
+        if: failure()
+        env:
+          NPM_TOKEN: ${{ secrets.NPM_STATUS || secrets.NPM }}
+        run: node scripts/diagnose-npm-registry.mjs
 
       # ONE-SHOT legacy cleanup, scoped to this tag: 1.1.0 was the failed
       # intermediate release (peer widening only — missing the dsh 0.2
@@ -87,19 +139,45 @@ jobs:
           exit 0
 
       # 用户铁律（LESSONS §28）：publish 后不等，主动循环触发淘宝源同步。
-      - name: Taobao mirror — active sync + poll dist-tags.latest
+      - name: Preserve versioned npm channels
         shell: bash
         run: |
-          VER="${GITHUB_REF_NAME#v}"
+          PKG="$(node -p "require('./package.json').name")"
+          VER="$(node -p "require('./package.json').version")"
+          for attempt in {1..10}; do
+            if [[ "$(npm view "$PKG@$CHANNEL" version --fetch-retries=0)" == "$VER" ]]; then break; fi
+            if [[ "$attempt" == 10 ]]; then exit 1; fi
+            sleep 6
+          done
+          for major in 2 3 4; do
+            if [[ "$major" == 4 && "$CHANNEL" != latest ]]; then continue; fi
+            target=$(npm view "$PKG" versions --json | node -e '
+              const versions = JSON.parse(require("fs").readFileSync(0,"utf8"))
+              const eligible = versions.filter(v => /^\d+\.\d+\.\d+$/.test(v) && v.split(".")[0] === process.argv[1])
+              if (!eligible.length) process.exit(1)
+              console.log(eligible.sort((a,b)=>a.localeCompare(b,"en",{numeric:true})).at(-1))
+            ' "$major")
+            if [[ "$major" == 4 && "$target" != "$VER" ]]; then exit 1; fi
+            if [[ "$(npm view "$PKG" "dist-tags.dsh$major")" != "$target" ]]; then
+              npm dist-tag add "$PKG@$target" "dsh$major"
+            fi
+            [[ "$(npm view "$PKG@dsh$major" version)" == "$target" ]] || exit 1
+          done
+
+      - name: Taobao mirror — active sync + poll selected dist-tag
+        shell: bash
+        run: |
+          VER="$(node -p "require('./package.json').version")"
           echo "target=$VER"
-          # npmmirror's sync API takes the package name as a QUERY parameter;
-          # the path form (/-/sync/@scope%2Fname) answers 404 (LESSONS §34).
-          curl -sS -X PUT "https://registry.npmmirror.com/-/sync?name=%40yanglaofish%2Fdsh-proxy-pro" -o /tmp/sync.json -w 'sync trigger http=%{http_code}\n' || true
-          cat /tmp/sync.json 2>/dev/null || true
+          # 包名必须位于 /:fullname/sync 路径；旧查询参数接口会误同步名为 "-" 的包。
+          ENC='@yanglaofish%2Fdsh-proxy-pro'
           for i in $(seq 1 30); do
-            LATEST=$(curl -sS "https://registry.npmmirror.com/@yanglaofish%2Fdsh-proxy-pro" \
-              | node -e "let d='';process.stdin.on('data',c=>d+=c).on('end',()=>{try{console.log(JSON.parse(d)['dist-tags']?.latest||'')}catch{console.log('')}})" 2>/dev/null || echo '')
-            echo "poll $i: tb latest=$LATEST"
+            curl --connect-timeout 10 --max-time 20 -sS -X PUT "https://registry.npmmirror.com/${ENC}/sync" \
+              -H 'content-type: application/json' -d '{}' -o /tmp/sync.json -w 'sync trigger http=%{http_code}\n' || true
+            cat /tmp/sync.json 2>/dev/null || true
+            LATEST=$(curl --connect-timeout 10 --max-time 15 -sS "https://registry.npmmirror.com/${ENC}?release-check=${GITHUB_RUN_ID:-local}-${i}" \
+              | TARGET_VERSION="$VER" node -e "let d='';process.stdin.on('data',c=>d+=c).on('end',()=>{try{const j=JSON.parse(d);console.log(j.versions?.[process.env.TARGET_VERSION]?j['dist-tags']?.[process.env.CHANNEL]||'':'')}catch{console.log('')}})" 2>/dev/null || echo '')
+            echo "poll $i: tb $CHANNEL=$LATEST"
             [ "$LATEST" = "$VER" ] && { echo "SYNCED: $LATEST"; exit 0; }
             sleep 10
           done

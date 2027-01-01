@@ -27,7 +27,7 @@ const clientSource = readFileSync(path.join(root, 'lib', 'client.js'), 'utf8')
  *  Versioning convention (user decision, 2026-10-08): the plugin's MAJOR
  *  tracks the dsh generation — 1.x serves dsh 0.1.x, 2.x serves dsh 0.2.x —
  *  and the peer ranges claim exactly the generation the code was verified on. */
-const SUPPORTED_RUNTIMES = ['0.2.0-rc.2']
+const SUPPORTED_RUNTIMES = ['0.4.0-rc.1', '0.4.0-rc.2', '0.4.0']
 
 function parse(version) {
   const [core, pre = ''] = String(version).trim().split('-')
@@ -90,6 +90,9 @@ test('every @deepseek-ai/dsh* peer range covers the supported runtime generation
   const dshPeers = Object.entries(peers).filter(([name]) => name === '@deepseek-ai/dsh' || name.startsWith('@deepseek-ai/dsh-'))
   assert.ok(dshPeers.length > 0, 'the manifest must declare its dsh peer requirements')
   for (const [name, range] of dshPeers) {
+    for (const other of ['0.2.1-rc.3', '0.3.0-rc.1', '0.3.0', '0.4.0-alpha.1', '0.5.0-rc.1']) {
+      assert.equal(satisfies(other, range), false, `${name} must exclude ${other}`)
+    }
     for (const runtime of SUPPORTED_RUNTIMES) {
       assert.ok(
         satisfies(runtime, range),
@@ -97,6 +100,14 @@ test('every @deepseek-ai/dsh* peer range covers the supported runtime generation
       )
     }
   }
+})
+
+test('undici is a peer dependency so DSH routes the host copy to linked plugins', () => {
+  const range = manifest.peerDependencies?.undici
+  assert.equal(typeof range, 'string', 'linked plugins only receive installation packages declared in peerDependencies')
+  // DSH 0.4.x pins the host undici to 8.12.4 via @deepseek-ai/dsh-http-proxy.
+  assert.ok(satisfies('8.12.4', range), `undici range "${range}" must cover the host copy DSH 0.4 ships`)
+  assert.equal(satisfies('7.30.3', range), false, 'undici 7.x in the profile is not the host copy')
 })
 
 test('the old caret-on-0.1 range really does exclude 0.2 — the trap is detected', () => {
@@ -115,8 +126,18 @@ test('the browser half no longer requires the removed settingsScope service', ()
   assert.ok(!/ctx\.settingsScope\.bind/.test(clientSource), 'client.js must not bind a settings scope')
 })
 
+test('客户端清单只注入 DSH 0.4 实际存在的界面模块', () => {
+  assert.deepEqual(manifest.dsh.client.inject, [
+    '@deepseek-ai/dsh-client-connection',
+    '@deepseek-ai/dsh-client-locale',
+    '@deepseek-ai/dsh-client-ui-slots',
+    '@deepseek-ai/dsh-client-ui-settings',
+    '@deepseek-ai/dsh-client-ui-conversation',
+  ])
+})
+
 test('the client talks to the host config API instead of the settings transport', () => {
-  assert.ok(/fetchJson\("\/config"/.test(clientSource), 'client.js must read the host /config endpoint')
+  assert.ok(/request\("\/config"/.test(clientSource), 'client.js must read the host /config endpoint')
   assert.ok(/createProxyStore/.test(clientSource), 'client.js must build the host-backed config store')
 })
 
@@ -125,7 +146,7 @@ test('every settings-write field is declared volatile (dsh 0.2 refuses unmarked 
   // it the host answers `Plugin entry "…" has no volatile fields` and every
   // toggle bounces straight back (LESSONS §36).
   const hostSource = readFileSync(path.join(root, 'lib', 'index.js'), 'utf8')
-  const written = ['enabled', 'mode', 'customUrl', 'noProxy']
+  const written = ['enabled', 'mode', 'customUrl', 'noProxy', 'ruleSource', 'proxyRules']
   for (const field of written) {
     assert.ok(
       new RegExp(`${field}: volatile\\(`).test(hostSource),

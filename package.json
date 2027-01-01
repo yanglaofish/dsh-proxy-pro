@@ -1,20 +1,23 @@
 {
   "name": "@yanglaofish/dsh-proxy-pro",
-  "version": "2.0.1",
-  "description": "DSH proxy manager: route model requests, web fetches and spawned tools through the Windows system proxy or a custom address; per-URL route diagnosis, one-click toggle from the conversation header, a dedicated Settings page, and keepalive-aware 407 hints.",
+  "version": "4.0.0",
+  "description": "DSH proxy manager with Windows system, custom and simple rules modes. Proxy only selected hosts or use a bypass list, diagnose URL routes and switch from the conversation header.",
   "type": "module",
   "main": "./lib/index.js",
   "exports": {
     ".": "./lib/index.js",
     "./client": "./lib/client.js",
+    "./locale/*.json": "./locale/*.json",
     "./cordis.patch.yml": "./cordis.patch.yml",
     "./package.json": "./package.json"
   },
   "files": [
     "lib",
+    "locale/*.json",
     "docs",
     "cordis.patch.yml",
     "README.md",
+    "README-en.md",
     "LICENSE"
   ],
   "keywords": [
@@ -36,15 +39,18 @@
     "url": "https://github.com/yanglaofish/dsh-proxy-pro/issues"
   },
   "scripts": {
-    "test": "node --test test/*.mjs"
+    "test": "node --test test/*.mjs",
+    "test:browser": "node --test scripts/verify-browser-locale.mjs"
   },
   "peerDependencies": {
     "@deepseek-ai/cordis": "^4.0.0",
-    "@deepseek-ai/dsh-http-proxy": ">=0.2.0-rc.2 <0.3.0",
-    "@deepseek-ai/dsh-settings": ">=0.2.0-rc.2 <0.3.0",
-    "@deepseek-ai/dsh-system-prompt": ">=0.2.0-rc.2 <0.3.0",
-    "@deepseek-ai/dsh-tools": ">=0.2.0-rc.2 <0.3.0",
-    "@deepseek-ai/schemastery": "^3.18.0"
+    "@deepseek-ai/dsh-host-webserver": ">=0.4.0-rc.1 <0.5.0-0",
+    "@deepseek-ai/dsh-http-proxy": ">=0.4.0-rc.1 <0.5.0-0",
+    "@deepseek-ai/dsh-settings": ">=0.4.0-rc.1 <0.5.0-0",
+    "@deepseek-ai/dsh-system-prompt": ">=0.4.0-rc.1 <0.5.0-0",
+    "@deepseek-ai/dsh-tools": ">=0.4.0-rc.1 <0.5.0-0",
+    "@deepseek-ai/schemastery": "^3.18.0",
+    "undici": "^8.0.0"
   },
   "dsh": {
     "bundle": {
@@ -53,7 +59,9 @@
     "client": {
       "platform": "web",
       "inject": [
-        "@deepseek-ai/dsh-client-runtime",
+        "@deepseek-ai/dsh-client-connection",
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-slots",
         "@deepseek-ai/dsh-client-ui-settings",
         "@deepseek-ai/dsh-client-ui-conversation"
       ]
