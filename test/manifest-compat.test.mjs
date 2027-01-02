@@ -27,7 +27,7 @@ const clientSource = readFileSync(path.join(root, 'lib', 'client.js'), 'utf8')
  *  Versioning convention (user decision, 2026-10-08): the plugin's MAJOR
  *  tracks the dsh generation — 1.x serves dsh 0.1.x, 2.x serves dsh 0.2.x —
  *  and the peer ranges claim exactly the generation the code was verified on. */
-const SUPPORTED_RUNTIMES = ['0.4.0-rc.1', '0.4.0-rc.2', '0.4.0']
+const SUPPORTED_RUNTIMES = ['0.4.0-rc.1', '0.4.0-rc.2', '0.4.0', '0.4.1-alpha.1', '0.4.1-alpha.2']
 
 function parse(version) {
   const [core, pre = ''] = String(version).trim().split('-')
@@ -67,6 +67,7 @@ function compare(left, right) {
 
 /** `satisfies` for the comparator subset the manifest uses, prereleases included. */
 function satisfies(version, range) {
+  if (range.includes('||')) return range.split('||').some(part => satisfies(version, part))
   for (const raw of String(range).trim().split(/\s+/)) {
     if (raw.startsWith('^')) {
       const base = parse(raw.slice(1))

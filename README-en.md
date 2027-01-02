@@ -4,6 +4,14 @@ English · [简体中文](README.md)
 
 Use the Windows proxy, a custom proxy or a host list for DSH. The conversation header lets you switch the proxy on and off. **Settings → Proxy settings** shows which route is active and lets you test individual URLs.
 
+## 4.0.1-alpha.1 · DSH 0.4.1-alpha.2
+
+Checks proxy startup against the new Cordis lifecycle contract. This preview uses the npm alpha channel. For DSH 0.4.0-rc.2, keep 4.0.0 unless testing the preview.
+
+```sh
+dsh plugin --profile web add @yanglaofish/dsh-proxy-pro@4.0.1-alpha.1
+```
+
 ## Language in 4.0.0
 
 Choose Chinese or English in **Settings → General → Language**. The sidebar, conversation header, form labels, validation messages and route results update immediately. Other built-in DSH languages use English.
