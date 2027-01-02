@@ -1,6 +1,6 @@
 {
   "name": "@yanglaofish/dsh-proxy-pro",
-  "version": "4.0.0",
+  "version": "4.0.1-alpha.1",
   "description": "DSH proxy manager with Windows system, custom and simple rules modes. Proxy only selected hosts or use a bypass list, diagnose URL routes and switch from the conversation header.",
   "type": "module",
   "main": "./lib/index.js",
@@ -43,13 +43,13 @@
     "test:browser": "node --test scripts/verify-browser-locale.mjs"
   },
   "peerDependencies": {
-    "@deepseek-ai/cordis": "^4.0.0",
-    "@deepseek-ai/dsh-host-webserver": ">=0.4.0-rc.1 <0.5.0-0",
-    "@deepseek-ai/dsh-http-proxy": ">=0.4.0-rc.1 <0.5.0-0",
-    "@deepseek-ai/dsh-settings": ">=0.4.0-rc.1 <0.5.0-0",
-    "@deepseek-ai/dsh-system-prompt": ">=0.4.0-rc.1 <0.5.0-0",
-    "@deepseek-ai/dsh-tools": ">=0.4.0-rc.1 <0.5.0-0",
-    "@deepseek-ai/schemastery": "^3.18.0",
+    "@deepseek-ai/cordis": "^4.0.0 || ~4.3.1-alpha.3",
+    "@deepseek-ai/dsh-host-webserver": ">=0.4.0-rc.1 <0.5.0-0 || >=0.4.1-alpha.1 <0.5.0-0",
+    "@deepseek-ai/dsh-http-proxy": ">=0.4.0-rc.1 <0.5.0-0 || >=0.4.1-alpha.1 <0.5.0-0",
+    "@deepseek-ai/dsh-settings": ">=0.4.0-rc.1 <0.5.0-0 || >=0.4.1-alpha.1 <0.5.0-0",
+    "@deepseek-ai/dsh-system-prompt": ">=0.4.0-rc.1 <0.5.0-0 || >=0.4.1-alpha.1 <0.5.0-0",
+    "@deepseek-ai/dsh-tools": ">=0.4.0-rc.1 <0.5.0-0 || >=0.4.1-alpha.1 <0.5.0-0",
+    "@deepseek-ai/schemastery": "^3.18.0 || ~3.21.1-alpha.3",
     "undici": "^8.0.0"
   },
   "dsh": {

@@ -7,7 +7,7 @@ import { probes } from './helpers/probe-transport.mjs'
 
 test('panel validation provides stable codes and positions without translating or echoing submitted values', async t => {
   const h = harness(t)
-  await h.start()
+  assert.equal(await h.start(), undefined, 'Cordis 4.3.1 启动结果必须是有效的 effect')
   for (const [patch, code, index] of [
     [{ mode: 'invalid' }, 'invalidMode'],
     [{ ruleSource: 'invalid' }, 'invalidSource'],
